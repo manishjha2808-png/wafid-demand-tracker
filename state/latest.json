@@ -1,5 +1,5 @@
 {
-  "checked_at": "02-12-2026 14:29 IST",
+  "checked_at": "02-12-2026 15:00 IST",
   "country": "India",
   "cities": [
     {
@@ -20,7 +20,7 @@
       "city": "Goa",
       "city_id": "132",
       "level": "Low",
-      "rate": "18.56",
+      "rate": "18.38",
       "error": ""
     },
     {
@@ -34,7 +34,7 @@
       "city": "Manjeri",
       "city_id": "97",
       "level": "Moderate",
-      "rate": "33.23",
+      "rate": "33.07",
       "error": ""
     },
     {
