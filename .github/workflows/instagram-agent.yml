@@ -1,0 +1,93 @@
+name: Instagram Growth Agent
+
+on:
+  schedule:
+    - cron: "25 * * * *"   # har ghante (UTC :25 = IST :55) - agent khud decide karta hai kab post karna hai
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode"
+        required: true
+        default: "test-connections"
+        type: choice
+        options:
+          - test-connections   # Telegram / Instagram / Claude / Cloudinary check
+          - preview            # content bana ke Telegram pe bhejo, Instagram pe post NAHI
+          - post-now           # abhi turant ek post publish karo
+          - report             # abhi analytics + report Telegram pe
+          - normal             # schedule wala run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instagram-agent
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUN_MODE: ${{ github.event_name == 'schedule' && 'normal' || inputs.mode }}
+      # ---- Secrets ----
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+      CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+      CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GH_PAT: ${{ secrets.GH_PAT }}
+      # ---- Apne account ke hisaab se badliye ----
+      NICHE: "Gulf jobs, WAFID medical aur visa process ki sahi jaankari Indian workers ke liye"
+      AUDIENCE: "India ke 20-40 saal ke log jo Saudi/UAE/Qatar/Kuwait mein naukri ke liye jaana chahte hain"
+      LANGUAGE: "Hinglish (Hindi Roman script mein, simple English words ke saath)"
+      TONE: "dost jaisa, bharosemand, seedha point pe, thoda energetic"
+      BRAND_HANDLE: ""            # khali = Instagram username apne aap
+      EXTRA_RULES: ""
+      POSTS_PER_DAY: "1"          # 1-3
+      FORMAT_MIX: "reel:80,carousel:20"   # shuruaati mix; weekly review isse data ke hisaab se badalta hai
+      POST_WINDOW: "8-23"         # IST ghante
+      VOICEOVER: "true"
+      VOICE: "hi-IN-MadhurNeural" # female: hi-IN-SwaraNeural
+      AUTO_REPLY: "true"
+      TREND_RESEARCH: "true"
+      CLAUDE_MODEL: "claude-opus-5-5"
+    defaults:
+      run:
+        working-directory: instagram-agent
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: instagram-agent/requirements.txt
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          if [ "$RUN_MODE" != "test-connections" ]; then
+            command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+            fc-list | grep -qi "NotoSans-Bold" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core)
+          fi
+
+      - name: Restore agent memory (private cache)
+        uses: actions/cache/restore@v4
+        with:
+          path: instagram-agent/state
+          key: ig-state-${{ github.run_id }}
+          restore-keys: ig-state-
+
+      - name: Run agent
+        run: python agent.py
+
+      - name: Save agent memory
+        if: always() && hashFiles('instagram-agent/state/state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: instagram-agent/state
+          key: ig-state-${{ github.run_id }}

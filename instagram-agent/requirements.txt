@@ -1,0 +1,5 @@
+anthropic>=2.22.0
+requests>=2.31
+pillow>=10.0
+edge-tts>=7.0
+pynacl>=1.5

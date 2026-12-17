@@ -64,3 +64,8 @@ Dropdown mein 3 option hain:
 - GitHub ka hourly schedule kabhi-kabhi 5–30 minute late chalta hai, aur bahut busy time pe koi run skip bhi ho sakta hai. Ye GitHub ki limitation hai.
 - Koi run fail ho to Telegram pe **FAILED** message aayega. Tab Actions mein us run ka **debug** artifact download karke bhejiye.
 - Pura record `state/history.csv` mein save hota hai, jise Excel mein khol sakte hain.
+
+---
+
+## Instagram Growth Agent
+Isi repo mein ek alag Instagram agent bhi hai jo roz content bana ke best time pe post karta hai, analytics rakhta hai aur weekly report Telegram pe bhejta hai. Setup: [`instagram-agent/README.md`](instagram-agent/README.md)
