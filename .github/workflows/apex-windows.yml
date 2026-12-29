@@ -1,0 +1,118 @@
+name: APEX for Windows
+# Builds the installer, then installs and runs it on two Windows generations.
+# windows-2022 shares its core with Windows 10, windows-2025 with Windows 11.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/quirky-johnson-ad3n11"]
+    paths: ["finance-os/**", ".github/workflows/apex-windows.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: apex-windows-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+    working-directory: finance-os
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            finance-os/desktop/src-tauri/target
+          key: cargo-win-${{ hashFiles('finance-os/desktop/src-tauri/Cargo.lock') }}
+      - name: Interface
+        run: cd frontend && npm ci --no-audit --no-fund && npx tsc --noEmit && npx vite build
+      - name: Calculation tests
+        run: node --test test/engine.test.cjs
+      - name: Tesseract, English only
+        run: |
+          choco install tesseract -y --no-progress
+          mkdir -p tess/tessdata/configs
+          cp "/c/Program Files/Tesseract-OCR/"{tesseract.exe,*.dll} tess/
+          cp "/c/Program Files/Tesseract-OCR/tessdata/eng.traineddata" tess/tessdata/
+          cp "/c/Program Files/Tesseract-OCR/tessdata/configs/tsv" tess/tessdata/configs/
+          cp "/c/Program Files/Tesseract-OCR/doc/LICENSE" tess/ 2>/dev/null || true
+          TESSDATA_PREFIX=$PWD/tess/tessdata tess/tesseract.exe --version | head -1
+      - name: Backend
+        run: |
+          pip install -q -r backend/requirements.txt pyinstaller==6.22.3
+          APEX_TESSERACT_DIR="$(cygpath -w "$PWD/tess")" pyinstaller packaging/apex.spec --noconfirm --distpath desktop/src-tauri/resources
+      - name: Installer
+        run: |
+          cd desktop && npm ci --no-audit --no-fund && npx tauri build --bundles nsis
+          cd src-tauri/target/release/bundle/nsis && sha256sum *.exe | tee SHA256.txt && ls -l
+      - uses: actions/upload-artifact@v7
+        with:
+          name: APEX-Windows-installer
+          path: finance-os/desktop/src-tauri/target/release/bundle/nsis/*
+          if-no-files-found: error
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      APEX_PYTHON: python
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@v8
+        with: { name: APEX-Windows-installer, path: finance-os/inst }
+      - name: Test tools
+        run: |
+          pip install -q -r backend/requirements.txt pytest pytest-timeout pytest-xdist httpx
+          npm i --no-save --no-audit --no-fund playwright@1 && npx playwright install chromium
+          mkdir -p shots
+      - name: Install quietly, for this user only
+        shell: pwsh
+        run: |
+          $f = (Get-ChildItem inst/*.exe)[0].FullName
+          $p = Start-Process $f -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "Installer returned $($p.ExitCode)" }
+          $d = "$env:LOCALAPPDATA\APEX"
+          Get-ChildItem $d | Format-Table Name, Length
+          $e = (Get-ChildItem $d -Filter *.exe | Where-Object Name -ne 'uninstall.exe')[0].FullName
+          "APEX_APP=$e" | Out-File $env:GITHUB_ENV -Append
+          "APEX_EXE=$d\backend\apex-backend.exe" | Out-File $env:GITHUB_ENV -Append
+          (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version
+      - name: The installed program
+        run: node e2e/installed.cjs "$APEX_APP" shots
+      - name: Backend tests
+        if: always()
+        run: cd backend && python -m pytest tests -q -n 3 --timeout 90
+      - name: Interface tests on the installed backend
+        if: always()
+        run: sh e2e/all.sh "$PWD/shots"
+      - name: Extension in a browser
+        if: always()
+        run: node e2e/extension.cjs shots
+      - name: Uninstall keeps the data folder
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$HOME\PROJECT_APEX" | Out-Null; 'kept' | Out-File "$HOME\PROJECT_APEX\probe.txt"
+          Start-Process "$env:LOCALAPPDATA\APEX\uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 8
+          if (Test-Path "$env:LOCALAPPDATA\APEX\backend\apex-backend.exe") { throw 'The program is still there.' }
+          if (-not (Test-Path "$HOME\PROJECT_APEX\probe.txt")) { throw 'The data folder was touched.' }
+          if (Test-Path 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.apex.connect') { throw 'Chrome registration was left behind.' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "screens-${{ matrix.os }}", path: finance-os/shots }

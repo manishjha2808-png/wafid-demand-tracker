@@ -1,7 +1,6 @@
 import io
 import json
 import os
-import signal
 import socket
 import sqlite3
 import struct
@@ -355,7 +354,7 @@ def test_connector_end_to_end(demo, tmp_path):
         assert p.wait(15) == 0, "closing the window closes the backend"
     finally:
         if p.poll() is None:
-            p.send_signal(signal.SIGKILL)
+            p.kill()
     assert talk(m)["closed"]
 
 

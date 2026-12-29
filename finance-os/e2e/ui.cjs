@@ -4,7 +4,7 @@ const root = path.resolve(__dirname, '..'), out = process.argv[2] || fs.mkdtempS
 fs.mkdirSync(out, { recursive: true })
 const PAGES = ['home', 'approvals', 'ask', 'bill', 'new', 'entries', 'docs', 'import', 'orders', 'bank', 'reports', 'ledgers', 'assets', 'planning', 'group', 'gst', 'filing', 'tax', 'calendar', 'rules', 'findings', 'close', 'log', 'team', 'settings']
 ;(async () => {
-  const srv = spawn(py, ['-m', 'apex', 'serve', '--data', path.join(data, 'PROJECT_APEX'), '--port', '0'], { cwd: path.join(root, 'backend'), env: { ...process.env, HOME: data }, stdio: ['ignore', 'pipe', 'inherit'] })
+  const srv = spawn(process.env.APEX_EXE || py, [...(process.env.APEX_EXE ? [] : ['-m', 'apex']), 'serve', '--data', path.join(data, 'PROJECT_APEX'), '--port', '0'], { cwd: path.join(root, 'backend'), env: { ...process.env, HOME: data }, stdio: ['ignore', 'pipe', 'inherit'] })
   const port = await new Promise((ok, no) => { srv.stdout.on('data', d => { const m = /READY (\d+)/.exec(d); if (m) ok(m[1]) }); srv.on('exit', no) }), url = `http://127.0.0.1:${port}/`
   const br = await chromium.launch(), bad = [], notes = []
   try {

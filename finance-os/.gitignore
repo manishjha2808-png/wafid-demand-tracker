@@ -12,3 +12,7 @@ desktop/src-tauri/resources/
 desktop/src-tauri/gen/
 backend/*.spec.bak
 .pytest_cache/
+desktop/node_modules/
+tess/
+inst/
+shots/

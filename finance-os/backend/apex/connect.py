@@ -71,8 +71,16 @@ def handle(root, m):
         return {"ok": False, "closed": True, "error": "APEX is not open. Start it, sign in, and send again."}
 
 
+def last_root():
+    """The data folder of the copy of APEX that ran last."""
+    try:
+        return json.loads(paths.pointer().with_name("connect.json").read_text(encoding="utf-8"))["path"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def main(root=None):
-    root = paths.data_dir(root)
+    root = paths.data_dir(root or os.environ.get("APEX_DATA") or last_root())
     if os.name == "nt":
         import msvcrt
         msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
@@ -98,6 +106,8 @@ def register(command, root, dirs=None):
     man = {"name": NAME, "description": "APEX CONNECT helper", "path": command, "type": "stdio", "allowed_origins": [f"chrome-extension://{EXT_ID}/"]}
     if os.name == "nt":
         import winreg
+        paths.pointer().parent.mkdir(parents=True, exist_ok=True)
+        paths.pointer().with_name("connect.json").write_text(json.dumps({"path": str(root)}), encoding="utf-8")
         f = d / f"{NAME}.json"
         f.write_text(json.dumps(man, indent=1), encoding="utf-8")
         for k in (r"Software\Google\Chrome\NativeMessagingHosts", r"Software\Microsoft\Edge\NativeMessagingHosts"):

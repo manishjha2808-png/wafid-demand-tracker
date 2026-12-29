@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import json
+import sys
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -16,6 +17,12 @@ from .paths import resource
 
 CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 OPEN = {"/api/state", "/api/setup", "/api/login", "/api/recover", "/api/connect/send", "/api/connect/status"}
+
+
+def extension_dir():
+    """The folder Chrome is pointed at. The installer puts it beside the backend folder."""
+    here = Path(sys.executable).parent.parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+    return str(here / "extension") if (here / "extension" / "manifest.json").exists() else None
 
 
 def make_app(apex: Apex, ui=None, timer=True):
@@ -243,7 +250,7 @@ def make_app(apex: Apex, ui=None, timer=True):
     @app.get("/api/system")
     def system(req: Request):
         m = ai.models()
-        return {"config": apex.config(), "folder": str(apex.root), "database": "PostgreSQL" if apex.db.pg else "SQLite", "tesseract": bool(ocr.exe()), "ollama": m is not None, "models": m or [], "memory": ai.memory_gb(), "backups": backup.listing(apex.root, apex.config()["backupFolder"])}
+        return {"config": apex.config(), "folder": str(apex.root), "extension": extension_dir(), "database": "PostgreSQL" if apex.db.pg else "SQLite", "tesseract": bool(ocr.exe()), "ollama": m is not None, "models": m or [], "memory": ai.memory_gb(), "backups": backup.listing(apex.root, apex.config()["backupFolder"])}
 
     @app.post("/api/config")
     def config(req: Request, d: dict):

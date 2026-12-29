@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shlex
 import socket
 import sys
 from pathlib import Path
@@ -20,10 +21,14 @@ def free_port(want):
 
 def launcher(root):
     """Chrome starts a native host with its own arguments, so it needs one file to run."""
-    if getattr(sys, "frozen", False):
-        return str(Path(sys.executable).with_name("apex-connect" + (".exe" if os.name == "nt" else "")))
+    frozen = getattr(sys, "frozen", False)
+    if frozen and os.name == "nt":
+        return str(Path(sys.executable).with_name("apex-connect.exe"))
+    # Chrome may run with another HOME, so the script names the data folder itself.
+    env = {"APEX_DATA": str(root), **({} if frozen else {"PYTHONPATH": str(Path(__file__).resolve().parents[1])})}
+    run = [str(Path(sys.executable).with_name("apex-connect"))] if frozen else [sys.executable, "-m", "apex", "connect"]
     f = Path(root) / "Database" / "apex-connect.sh"
-    f.write_text(f'#!/bin/sh\nPYTHONPATH="{Path(__file__).resolve().parents[1]}" APEX_DATA="{root}" exec "{sys.executable}" -m apex connect\n')
+    f.write_text("#!/bin/sh\n" + " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items()) + " exec " + " ".join(map(shlex.quote, run)) + "\n")
     f.chmod(0o700)
     return str(f)
 
