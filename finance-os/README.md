@@ -21,7 +21,8 @@ Guide in Hinglish: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 | Area | State |
 |---|---|
-| Filing returns, live portal, bank and ERP connections | Not built. They need GSP, bank or vendor credentials. Files are imported instead, by hand or through the extension. |
+| Filling portal forms | Built in the extension, after two confirmations. Tested on stand-in pages only, never on a live portal. A person signs in and submits. |
+| Direct API filing, live bank and ERP connections | Not built. They need GSP, bank or vendor credentials. Files are imported instead, by hand or through the extension. |
 | GSTR-6, 7, 8; e-invoice and e-way bill generation | Not built. |
 | GSTR-1 and GSTR-3B files | Prepared from the books as JSON. Not yet validated in the GSTN offline tool. |
 | Payroll, other countries' taxes, mobile apps, industry modules, screens in other languages | Not built. |

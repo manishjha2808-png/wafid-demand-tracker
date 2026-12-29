@@ -10,7 +10,9 @@
 
 **Outbound network.** A guard inside the Python process refuses every connection that is not to this computer. With "Allow checks of official websites" on, it permits the listed official sites, only when you press Check. Each attempt is written to the activity log. The guard covers APEX's own process. It cannot control other programs: Ollama, WebView2 and Chrome have their own update checks, which you can block in Windows Firewall.
 
-**Extension.** It holds no permanent access to any website. It reads a page's tables only when you click, skips form fields, and has no message type for passwords, cookies or codes. Only its fixed ID may call the helper, and the helper talks only to APEX.
+**Extension.** It holds no permanent access to any website. It acts on a page only when you click, and has no message type for passwords, cookies or codes. Only its fixed ID may call the helper, and the helper talks only to APEX.
+
+**Filling a portal form.** The extension receives a form's figures only after someone signs them off and then presses Send in APEX. They stay in memory for two hours, are offered only on that portal's address, and are withdrawn when APEX locks. On the page it stops if the GSTIN, CIN, PAN, month or year shown is different, lists each box with its old and new value, and asks again before writing. It reads every box back. A box that cannot be matched to exactly one place is left alone. Password, OTP, CAPTCHA, PIN, Aadhaar and signature boxes are refused, and the only page button it can press is one that says Save, after you click its name. Submitting, signing and paying have no code. Filling was tested on stand-in pages, not on the live portals, which need a real login.
 
 **Models.** Text in a bill is treated as data. A model's reading is compared with the rule-based reading, and a difference blocks easy approval. It cannot post anything.
 

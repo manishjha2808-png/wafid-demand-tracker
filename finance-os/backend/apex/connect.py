@@ -1,5 +1,6 @@
 """APEX CONNECT's helper. Chrome starts it, talks to it over stdin/stdout, and it hands files to APEX on this computer.
-It accepts files and page tables only. It has no message type for passwords, cookies or codes, and refuses anything it does not know."""
+It accepts files and page tables, and gives back only the return figures a person has released in APEX.
+It has no message type for passwords, cookies or codes, and refuses anything it does not know."""
 import csv
 import http.client
 import io
@@ -49,6 +50,13 @@ def handle(root, m):
     try:
         if t == "status":
             return {"ok": True, **api(root, "GET", "/api/connect/status")[1]}
+        if t in ("packs", "result"):
+            keep = ("id", "filled", "same", "wrong", "left", "did", "host")
+            st, d = api(root, "GET", f"/api/connect/packs?host={quote(str(m.get('host', '')))}") if t == "packs" else api(root, "POST", "/api/connect/result", json.dumps({k: m.get(k) for k in keep}).encode())
+            for p in d.get("packs") or []:          # Chrome takes at most 1 MB in one message from the helper
+                if p.get("file") and len(p["file"]["text"]) > 600_000:
+                    p["file"] = {"name": p["file"]["name"], "big": True}
+            return {"ok": st == 200, "locked": st == 423, **d}
         if t == "file":                              # a download the user told the extension to send; Chrome supplies the path
             p = Path(str(m.get("path", "")))
             if not p.is_absolute() or p.is_symlink() or not p.is_file() or p.suffix.lower() not in files.TYPES:

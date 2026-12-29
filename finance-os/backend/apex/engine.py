@@ -9,7 +9,7 @@ from py_mini_racer import MiniRacer
 from .paths import resource
 
 FILES = ["core", "gst", "tds", "store", "law", "books", "intake", "bank", "recon", "tax", "comply", "audit",
-         "importer", "planning", "agents", "ask", "sample", "views"]
+         "importer", "planning", "agents", "ask", "sample", "portal", "views"]
 # V8 alone has no TextEncoder; the engine needs only this one browser function.
 SHIM = """globalThis.console={log(){},error(){}};
 globalThis.TextEncoder=class{encode(s){s=unescape(encodeURIComponent(String(s).toWellFormed?String(s).toWellFormed():String(s)));const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b;}};"""

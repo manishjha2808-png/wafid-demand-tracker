@@ -1,3 +1,4 @@
+import { Portal } from './portal'
 import { Component, StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/schibsted-grotesk'
@@ -9,13 +10,13 @@ import { Bank, Filing, Gst } from './recon'
 import { Calendar, Close, Findings, Log, Rules, Tax } from './tax'
 import { Ask, Assets, Group_, Orders, Planning, Reports, Settings, Team } from './more'
 
-const PAGES: Record<string, () => React.ReactNode> = { home: Home, approvals: Approvals, entries: Entries, new: NewEntry, bill: Bill, docs: Docs, import: Import, ledgers: Ledgers, reports: Reports, planning: Planning, assets: Assets, orders: Orders, group: Group_, bank: Bank, gst: Gst, filing: Filing, tax: Tax, calendar: Calendar, rules: Rules, findings: Findings, close: Close, log: Log, ask: Ask, team: Team, settings: Settings }
+const PAGES: Record<string, () => React.ReactNode> = { home: Home, approvals: Approvals, entries: Entries, new: NewEntry, bill: Bill, docs: Docs, import: Import, ledgers: Ledgers, reports: Reports, planning: Planning, assets: Assets, orders: Orders, group: Group_, bank: Bank, gst: Gst, filing: Filing, portal: Portal, tax: Tax, calendar: Calendar, rules: Rules, findings: Findings, close: Close, log: Log, ask: Ask, team: Team, settings: Settings }
 // [heading, [page, label, shown in the simple menu]]
 const NAV: [string, [string, string, boolean][]][] = [
   ['', [['home', 'Today', true], ['approvals', 'Approvals', true], ['ask', 'Ask the books', true]]],
   ['Entries', [['bill', 'Purchase bills', true], ['new', 'New entry', true], ['entries', 'All entries', true], ['docs', 'Documents', true], ['import', 'Import', true], ['orders', 'Purchase orders', false]]],
   ['Accounts', [['bank', 'Bank reconciliation', true], ['reports', 'Statements', true], ['ledgers', 'Ledgers', true], ['assets', 'Fixed assets', false], ['planning', 'Planning', false], ['group', 'Group accounts', false]]],
-  ['Tax and compliance', [['gst', 'GST reconciliation', true], ['filing', 'Before filing', true], ['tax', 'Income tax', false], ['calendar', 'Calendar', true], ['rules', 'Rules', false]]],
+  ['Tax and compliance', [['gst', 'GST reconciliation', true], ['filing', 'Before filing', true], ['portal', 'Fill on portals', true], ['tax', 'Income tax', false], ['calendar', 'Calendar', true], ['rules', 'Rules', false]]],
   ['Control', [['findings', 'Continuous audit', false], ['close', 'Month-end close', false], ['log', 'Audit trail', false], ['team', 'AI employees', true]]],
   ['', [['settings', 'Settings', true]]]
 ]

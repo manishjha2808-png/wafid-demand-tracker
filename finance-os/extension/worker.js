@@ -1,4 +1,5 @@
-// Notices finished downloads from supported portals and hands them to APEX only when the person says so.
+// Notices finished downloads from supported portals and hands them to APEX only when the person says so,
+// and fetches the return figures a person has released in APEX.
 import { TYPES, hostOf, portalFor } from './portals.js'
 const HOST = 'com.apex.connect'
 const store = async () => ({ log: [], own: [], ...(await chrome.storage.local.get(['log', 'own'])) })
@@ -33,7 +34,7 @@ async function send(id) {
 
 chrome.runtime.onMessage.addListener((m, from, reply) => {
   if (from.id !== chrome.runtime.id || from.tab?.url && !from.url?.startsWith(chrome.runtime.getURL(''))) return
-  const go = { status: () => native({ type: 'status' }), send: () => send(m.id), forget: () => edit(l => { const i = l.findIndex(x => x.id === m.id); if (i >= 0) l.splice(i, 1) }), table: async () => {
+  const go = { status: () => native({ type: 'status' }), packs: () => native({ type: 'packs', host: m.host }), result: () => native({ ...m.r, type: 'result' }), send: () => send(m.id), forget: () => edit(l => { const i = l.findIndex(x => x.id === m.id); if (i >= 0) l.splice(i, 1) }), table: async () => {
     const r = await native({ type: 'table', name: m.name, rows: m.rows, host: m.host })
     await edit(l => { l.unshift({ id: crypto.randomUUID(), name: m.name + ' (page table)', host: m.host, portal: m.portal, at: new Date().toISOString(), st: r.ok ? (r.duplicate ? 'duplicate' : 'sent') : 'failed', note: r.ok ? '' : r.error }) })
     return r

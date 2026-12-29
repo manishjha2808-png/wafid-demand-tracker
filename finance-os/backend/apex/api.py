@@ -16,7 +16,7 @@ from .net import NetworkRefused
 from .paths import resource
 
 CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-OPEN = {"/api/state", "/api/setup", "/api/login", "/api/recover", "/api/connect/send", "/api/connect/status"}
+OPEN = {"/api/state", "/api/setup", "/api/login", "/api/recover", "/api/connect/send", "/api/connect/status", "/api/connect/packs", "/api/connect/result"}
 
 
 def extension_dir():
@@ -235,10 +235,31 @@ def make_app(apex: Apex, ui=None, timer=True):
         apex.db.log("export", s["name"], f"Exported a {fmt} file.", now())
         return Response(b, media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{fn}"'})
 
+    @app.get("/api/c/{cid}/release")
+    def rel_list(req: Request, cid: str):
+        return apex.released(req.state.s, cid)
+
+    @app.post("/api/c/{cid}/release")
+    def rel(req: Request, cid: str, d: dict):
+        return apex.release(req.state.s, cid, d["form"], d.get("args") or {}, d["hash"])
+
+    @app.post("/api/c/{cid}/release/{i}/recall")
+    def rel_end(req: Request, cid: str, i: str):
+        apex.recall(req.state.s, cid, i)
+        return {"ok": True}
+
     # ---------- the extension's helper ----------
     @app.get("/api/connect/status")
     def cstat():
         return {"app": "APEX", "version": VERSION, "on": apex.config()["extension"], "locked": apex.live() is None}
+
+    @app.get("/api/connect/packs")
+    def cpacks(req: Request, host: str = ""):
+        return apex.packs_for(req.headers.get("x-apex-token"), host)
+
+    @app.post("/api/connect/result")
+    async def cresult(req: Request):
+        return apex.pack_result(req.headers.get("x-apex-token"), json.loads(await req.body()))
 
     @app.post("/api/connect/send")
     async def csend(req: Request):

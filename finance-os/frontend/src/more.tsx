@@ -49,12 +49,13 @@ export function Ask() {
 }
 
 // ---------- AI team ----------
-const LV: Record<string, string> = { junior: 'Junior', senior: 'Senior', manager: 'Manager', head: 'Controller' }
+const LV: [string, string][] = [['head', 'Heads'], ['manager', 'Managers'], ['senior', 'Senior'], ['junior', 'Junior']]
 export function Team() {
   const { cid, go, refresh, toast } = useApp(), s = useView<D[]>('team'), dr = useView<D[]>('drafts'), [run, busy] = useAct(), ask = (dr.data || []).filter(d => d.ask), MAP: Record<string, string> = { vouchers: 'entries' }
   return <><Head title="AI employees" sub="They read, compare and draft on this computer. Another employee checks each draft, and a person approves it. They cannot approve, file or pay."><button className="b1" disabled={busy} onClick={() => run(async () => { const r = await post(`/api/c/${cid}/agents`); refresh(); toast(r.drafted ? `${r.drafted} drafts wait for approval.` : 'No new drafts to prepare.') })}>Prepare all drafts</button></Head>
     {ask.length > 0 && <Panel title="They need an answer from you"><div className="list">{ask.map(d => <button key={d.key} onClick={() => go('bank')}><span><strong>{d.ask}</strong>{d.line && <small>{nice(d.line.date)}, {d.line.narr}, ₹{ps(Math.abs(d.line.a))}</small>}</span><Mark s="wait" /></button>)}</div></Panel>}
-    <Panel>{s.data ? s.data.map(a => <details key={a.id} className="issue" open={a.work.length > 0}><summary><span className="muted">{LV[a.level] || a.level}</span><span><strong>{a.name}</strong><span className="sub">{a.duty}</span></span><span className="muted">{a.drafts ? `${a.drafts} drafted, ${a.posted} posted` : ''}</span></summary>{a.work.length ? <div className="list">{a.work.map((w: D) => <button key={w.key} onClick={() => go(MAP[w.page] || w.page)}><span>{w.title}<small>{w.detail}</small></span><Mark s={w.sev} /></button>)}</div> : <p className="muted">Nothing to do now.</p>}</details>) : <Wait s={s} />}</Panel></>
+    {s.data ? LV.map(([lv, name]) => <Panel key={lv} title={name} sub={s.data!.find(a => a.level === lv)?.may}>{s.data!.filter(a => a.level === lv).map(a => <details key={a.id} className="issue" open={lv === 'head' && a.work.length > 0}><summary><span className="muted">{a.work.length || ''}</span><span><strong>{a.name}</strong><span className="sub">{a.duty}</span></span><span className="muted">{a.work.some((w: D) => w.sev === 'high') ? <Mark s="high" /> : a.drafts ? `${a.drafts} drafted` : ''}</span></summary>
+      {a.work.length ? <div className="list">{a.work.map((w: D) => <button key={w.key} onClick={() => go(MAP[w.page] || w.page)}><span>{w.title}<small>{w.detail}</small></span><Mark s={w.sev} /></button>)}</div> : <p className="muted">Nothing to do now.</p>}<dl className="eight"><dt>Reads</dt><dd>{a.reads}</dd><dt>Checked by</dt><dd>{a.checker}</dd><dt>Reports to</dt><dd>{a.boss || 'You'}</dd><dt>Cannot</dt><dd>{a.not}</dd></dl></details>)}</Panel>): <Wait s={s} />}</>
 }
 
 // ---------- planning ----------

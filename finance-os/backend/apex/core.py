@@ -57,6 +57,7 @@ class Apex:
         self.db = Db(self.root, self.url)
         self.engine = Engine()
         self.sessions, self.fails, self.opened, self.plans, self.seen = {}, {}, set(), {}, {}
+        self.packs, self.last_cid = {}, None        # figures released to the extension, and the company last looked at
         sync.seed(self.db)
         self.token_file = self.root / "Database" / "connect.token"
         if not self.token_file.exists():
@@ -177,6 +178,7 @@ class Apex:
                 self.engine.call("unload", c)
             self.opened.clear()
             self.plans.clear()
+            self.packs.clear()
 
     def live(self):
         """The data key while somebody is signed in, else None."""
@@ -323,6 +325,7 @@ class Apex:
     def view(self, s, cid, name, args=None):
         self.allow(s, cid)
         a = {**(args or {}), "me": s["id"]}
+        self.last_cid = cid
         return self.engine.call("view", cid, name, a, today())
 
     # ---------- documents ----------
@@ -386,6 +389,10 @@ class Apex:
         """Agents submit the drafts they are allowed to. Every one waits for a person."""
         done, asks = 0, 0
         with self.lock:
+            if self.view(s, cid, "meta")["me"].get("role") == "head":        # companies made before an agent existed
+                for t in self.view(s, cid, "team"):
+                    if not t["active"] and not t.get("off"):
+                        self.exec(s, cid, "user.add", {"id": t["id"], "name": t["name"], "role": t["level"], "ai": True}, trusted=True)
             for d in self.view(s, cid, "drafts"):
                 if d.get("voucher"):
                     self.exec(s, cid, "voucher.submit", d["voucher"], d["by"])
@@ -464,6 +471,69 @@ class Apex:
         self.db.log("import", s["name"], f"Imported {p['kind']} file.", now())
         chk = self.engine.call("compare", p["cid"], r["seq"]) if p["cmd"] == "import.batch" else None
         return {**r, "kind": p["kind"], "check": chk and {"different": len(chk["diff"]), "ledgers": len(chk["rows"]), "vouchers": chk["vouchers"], "move": chk["move"]}}
+
+    # ---------- figures released to the browser extension ----------
+    RELEASE = 2 * 3600
+
+    def release(self, s, cid, form, args, h):
+        """Second person-made step after sign-off: hand one form's figures to the extension for two hours. Nothing is sent anywhere."""
+        if not self.config()["extension"]:
+            raise Refused("Switch on APEX CONNECT in Settings first.")
+        self.exec(s, cid, "portal.release", {"form": form, "args": args, "hash": h, "today": today()})
+        p = self.view(s, cid, "portalPack", {"form": form, "args": args, "full": True})
+        i = secrets.token_urlsafe(9)
+        with self.lock:
+            for k in [k for k, x in self.packs.items() if x["cid"] == cid and x["pack"]["form"] == p["form"] and x["pack"]["key"] == p["key"]]:
+                self.packs.pop(k)
+            self.packs[i] = {"cid": cid, "user": s["name"], "till": time.time() + self.RELEASE, "at": now(), "pack": p, "result": None}
+        return {"id": i}
+
+    def released(self, s, cid):
+        self.allow(s, cid)
+        self._expire()
+        return [{"id": i, "form": x["pack"]["form"], "name": x["pack"]["name"], "label": x["pack"]["label"], "at": x["at"], "till": x["till"], "result": x["result"]} for i, x in self.packs.items() if x["cid"] == cid]
+
+    def recall(self, s, cid, i):
+        self.allow(s, cid)
+        if i in self.packs and self.packs[i]["cid"] == cid:
+            self.packs.pop(i)
+
+    def _expire(self):
+        t = time.time()
+        for k in [k for k, x in self.packs.items() if x["till"] < t]:
+            self.packs.pop(k, None)
+
+    def _helper(self, token):
+        if not secrets.compare_digest(token or "", self.token_file.read_text()):
+            raise Refused("The connector is not registered with this copy of APEX.", 403)
+        if not self.config()["extension"]:
+            raise Refused("APEX CONNECT is switched off in Settings.", 403)
+        if self.live() is None:
+            self.packs.clear()
+            raise Refused("APEX is locked. Open it and sign in.", 423)
+        self._expire()
+
+    def packs_for(self, token, host):
+        """Only what a person released, and only for the portal that is open."""
+        self._helper(token)
+        host = str(host).lower()
+        fits = lambda h: bool(h) and (host == h or host.endswith("." + h))
+        need = []
+        if self.last_cid:
+            need = [n for n in self.engine.call("view", self.last_cid, "portalForms", {}, today())["needs"] if fits(n["host"])]
+        return {"packs": [{"id": i, **{k: x["pack"][k] for k in ("form", "name", "label", "company", "who", "period", "fields", "notes", "where", "file")}} for i, x in self.packs.items() if any(fits(h) for h in x["pack"]["hosts"])], "needs": need}
+
+    def pack_result(self, token, d):
+        self._helper(token)
+        x = self.packs.get(str(d.get("id")))
+        if not x:
+            raise Refused("These figures are no longer released. Send them again from APEX.", 404)
+        n = {k: max(0, min(999, int(d.get(k) or 0))) for k in ("filled", "same", "wrong", "left")}
+        x["result"] = {**n, "did": "saved" if d.get("did") == "saved" else "attached" if d.get("did") == "attached" else "filled", "at": now()}
+        host = re.sub(r"[^a-z0-9.\-]", "", str(d.get("host", "")).lower())[:80]
+        what = {"saved": "Pressed the save button", "attached": "Attached the return file", "filled": f"Filled {n['filled']} boxes, {n['wrong']} did not keep the value"}[x["result"]["did"]]
+        self.db.log("portal", x["user"], f"{what} for {x['pack']['name']}, {x['pack']['label']}, on {host}.", now())
+        return {"ok": True}
 
     # ---------- the tray that the browser extension fills ----------
     def tray_add(self, token, name, data, host):

@@ -419,3 +419,39 @@ def test_credit_ledger_and_ais_files(demo):
     p = demo.post(f"/api/c/{demo.cid}/import", {"kind": "auto"}, files={"file": ("ais.csv", a.encode())})
     assert p["kind"] == "ais" and p["n"] == 1 and "2024-25" in p["warn"][0]
     demo.post("/api/import/commit", {"token": p["token"]})
+
+
+# ---------- figures for the extension ----------
+def test_released_figures_reach_only_the_helper(demo):
+    tok = {"x-apex-token": demo.apex.token_file.read_text()}
+    get = lambda host, h=tok: demo.c.get(f"/api/connect/packs?host={host}", headers=h)
+    a = {"form": "GSTR-3B", "args": {"period": "112026"}}
+    assert get("return.gst.gov.in").json()["packs"] == []
+    p = demo.view(demo.cid, "portalPack", **a)
+    assert "Sign" in demo.post(f"/api/c/{demo.cid}/release", {**a, "hash": p["hash"]}, 400)["error"]
+    demo.exec(demo.cid, "signoff", {"form": "GSTR-3B", "period": "112026", "hash": p["signHash"], "criticals": 1, "reason": "Checked"})
+    i = demo.post(f"/api/c/{demo.cid}/release", {**a, "hash": p["hash"]})["id"]
+    assert get("return.gst.gov.in").json()["packs"][0]["id"] == i
+    assert get("gst.gov.in.evil.example").json()["packs"] == [] and get("notgst.gov.in").json()["packs"] == []
+    assert get("return.gst.gov.in", {"x-apex-token": "wrong"}).status_code == 403
+    r = demo.c.post("/api/connect/result", json={"id": i, "filled": 12, "wrong": 0, "did": "filled", "host": "return.gst.gov.in"}, headers=tok)
+    assert r.status_code == 200 and demo.c.get(f"/api/c/{demo.cid}/release").json()[0]["result"]["filled"] == 12
+    demo.apex.packs[i]["till"] = 0
+    assert get("return.gst.gov.in").json()["packs"] == [], "released figures expire"
+    demo.post(f"/api/c/{demo.cid}/release", {**a, "hash": p["hash"]})
+    demo.apex.sessions.clear()
+    assert get("return.gst.gov.in").status_code == 423 and not demo.apex.packs, "locking takes them back"
+
+
+def test_older_companies_get_the_missing_ai_employees(demo):
+    a, call, who = demo.apex, demo.apex.engine.call, next(iter(demo.apex.sessions.values()))
+
+    def build(cid):
+        call("load", cid, [])
+        ev = [call("exec", cid, "company.create", {"company": {"name": "Older Company", "state": "27"}, "owner": {"id": who["id"], "name": who["name"]}, "settings": {}}, who["id"], "2026-04-01T00:00:00.000Z")]
+        return ev + [call("exec", cid, "user.add", {"id": t["id"], "name": t["name"], "role": t["level"], "ai": True}, who["id"], "2026-04-01T00:00:00.000Z") for t in call("view", cid, "team", {}, "2026-04-01")[:11]]
+    cid = a._new(who, "Older Company", build)
+    cid = cid["id"] if isinstance(cid, dict) else cid
+    assert sum(t["active"] for t in demo.view(cid, "team")) == 11
+    demo.post(f"/api/c/{cid}/agents")
+    assert sum(t["active"] for t in demo.view(cid, "team")) == 24
