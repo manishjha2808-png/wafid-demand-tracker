@@ -8,13 +8,13 @@ from cryptography.exceptions import InvalidTag
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import VERSION, ai, backup, export, files, ocr, sync, vault
+from . import VERSION, ai, backup, export, files, ocr, sync
 from .core import Apex, Refused, now
 from .engine import EngineError
 from .net import NetworkRefused
 from .paths import resource
 
-CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 OPEN = {"/api/state", "/api/setup", "/api/login", "/api/recover", "/api/connect/send", "/api/connect/status"}
 
 
@@ -187,9 +187,16 @@ def make_app(apex: Apex, ui=None, timer=True):
     @app.get("/api/c/{cid}/doc/{h}")
     def doc(req: Request, cid: str, h: str):
         b, name = apex.get_doc(req.state.s, cid, h)
-        k = files.sniff(b, name)
-        mime = {"pdf": "application/pdf", "image": "image/png" if b[:4] == b"\x89PNG" else "image/jpeg"}.get(k, "application/octet-stream")
-        return Response(b, media_type=mime, headers={"Content-Disposition": f"{'inline' if k in ('pdf', 'image') else 'attachment'}; filename=\"{files.safe(name)}\""})
+        return Response(b, media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{files.safe(name)}"'})
+
+    @app.get("/api/c/{cid}/doc/{h}/pages")
+    def pages(req: Request, cid: str, h: str):
+        return {"pages": files.pages(*apex.get_doc(req.state.s, cid, h))}
+
+    @app.get("/api/c/{cid}/doc/{h}/page/{n}")
+    def page_png(req: Request, cid: str, h: str, n: int):
+        b, name = apex.get_doc(req.state.s, cid, h)
+        return Response(files.page(b, name, n), media_type="image/png")
 
     @app.post("/api/c/{cid}/import")
     async def imp(req: Request, cid: str, file: UploadFile | None = File(None), tray: str = Form(""), kind: str = Form("auto"), opts: str = Form("{}")):
@@ -280,5 +287,4 @@ def make_app(apex: Apex, ui=None, timer=True):
             return FileResponse(p)
         return FileResponse(ui / "index.html") if (ui / "index.html").exists() else bad("The interface is not built yet.", 404)
 
-    _ = vault
     return app

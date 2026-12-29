@@ -50,6 +50,6 @@
     consolidate: (ks, to) => G.Books.consolidate(ks.map(k => ({ key: get(k).company.name, S: get(k) })), to), sample: (which, owner) => (which === 'sister' ? G.Sample.sister(owner) : G.Sample.build(owner)).log, askPrompt: () => G.Intake.ASK
   };
   // One JSON string in, one out, so nothing but data crosses the language boundary.
-  G.call = s => { try { const { fn, a } = JSON.parse(s); if (!Object.hasOwn(API, fn)) throw new Error('Unknown call.'); return JSON.stringify({ ok: true, v: API[fn](...a) }); } catch (e) { return JSON.stringify({ ok: false, error: e.message, bug: !(e instanceof Error) || /^(TypeError|ReferenceError|RangeError)$/.test(e.name) }); } };
+  G.call = s => { try { const { fn, a } = JSON.parse(s); if (!Object.hasOwn(API, fn)) throw new Error('Unknown call.'); const o = JSON.stringify({ ok: true, v: API[fn](...a) }); return fn === 'view' ? C.inr(o) : o; } catch (e) { return JSON.stringify({ ok: false, error: e.message, bug: !(e instanceof Error) || /^(TypeError|ReferenceError|RangeError)$/.test(e.name) }); } };
   G.Views = V;
 })(globalThis);

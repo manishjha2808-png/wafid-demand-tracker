@@ -209,5 +209,9 @@
   const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
   const group = (a, f) => { const m = new Map(); for (const x of a) { const k = f(x); let g = m.get(k); if (!g) m.set(k, g = []); g.push(x); } return m; };
 
-  G.Core = { num, r2, r0, up, toISO, dmy, ddmmyyyy, days, addDays, monthEnd, today, periodOf, perKey, perAdd, perStart, perEnd, perLabel, fyOf, fyLabel, fyPeriods, nice, pad, gstinOK, gstinCheck, panOK, PAN_RE, TAN_RE, STATES, stateCode, parseCSV, toCSV, REG, readTable, blank, make, clean, norm, sum, group };
+  // Lakh and crore grouping for amounts inside sentences: ₹184000 becomes ₹1,84,000. Text that is already grouped is left alone.
+  const inr = s => s.replace(/₹(-?)(\d{4,})(?=(\.\d{1,2})?(?!\d|,\d))/g, (m, g, d) => '₹' + g + d.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',') + ',' + d.slice(-3));
+  // Lower-case the first letter only, and never of an abbreviation such as GST or RCM.
+  const low = s => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s, cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  G.Core = { inr, low, cap, num, r2, r0, up, toISO, dmy, ddmmyyyy, days, addDays, monthEnd, today, periodOf, perKey, perAdd, perStart, perEnd, perLabel, fyOf, fyLabel, fyPeriods, nice, pad, gstinOK, gstinCheck, panOK, PAN_RE, TAN_RE, STATES, stateCode, parseCSV, toCSV, REG, readTable, blank, make, clean, norm, sum, group };
 })(globalThis);

@@ -74,7 +74,7 @@
     const u = S.users[uid]; if (!u || v.status !== 'pending') return 'Not waiting for approval.';
     if (u.ai) return 'AI employees can prepare and verify, but a person must approve.';
     if (LEVEL[u.role] < nextStep(v)) return `Needs a ${ROLE[Object.keys(LEVEL).find(r => LEVEL[r] === nextStep(v))].toLowerCase()} or above.`;
-    if (S.settings.segregation && (v.by === uid || v.approvals.some(a => a.by === uid))) return v.by === uid ? 'You prepared this entry, so someone else must approve it.' : 'You already approved an earlier step.';
+    if (S.settings.segregation && (v.by === uid || v.approvals.some(a => a.by === uid))) return v.by === uid ? 'You prepared this entry, so someone else must approve it.' : 'You have approved this. It needs a second person. If one person keeps these books, change the approval rules in Settings.';
     return '';
   };
 

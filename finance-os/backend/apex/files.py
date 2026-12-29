@@ -1,13 +1,25 @@
 """Documents on disk: encrypted, named by content hash, filed by kind, company and year. Also reads tables and text from files."""
 import csv
+import functools
 import hashlib
 import io
 import json
 import re
+import threading
 import zipfile
 from pathlib import Path
 
 from . import vault
+
+_pdfium = threading.RLock()                            # PDFium is not thread-safe, and the backend answers requests in parallel
+
+
+def one_at_a_time(f):
+    @functools.wraps(f)
+    def g(*a, **k):
+        with _pdfium:
+            return f(*a, **k)
+    return g
 
 FOLDER = {"bill": "Purchase_Invoices", "sale": "Sales_Invoices", "bank": "Bank_Statements", "gst": "GST_Returns", "tax": "Income_Tax", "roc": "ROC_MCA", "fema": "FEMA_SEZ",
           "import": "Companies", "audit": "Audit_Reports", "recon": "Reconciliation", "paper": "Working_Papers", "year": "Financial_Years", "other": "Companies"}
@@ -157,6 +169,7 @@ def pdf_open(data, password=None):
         raise FileError("This PDF is damaged and cannot be opened.")
 
 
+@one_at_a_time
 def pdf_text(data, password=None):
     d = pdf_open(data, password)
     try:
@@ -165,6 +178,7 @@ def pdf_text(data, password=None):
         d.close()
 
 
+@one_at_a_time
 def pdf_rows(data, password=None):
     """Rebuild a statement table from word positions: same height is a row, wide gaps separate columns by header position."""
     d = pdf_open(data, password)
@@ -287,3 +301,38 @@ def tds26(rows_):
     if not out:
         raise FileError("No deductor lines were found. Use the text (^) file of Form 26AS, not the PDF.")
     return out
+
+
+@one_at_a_time
+def pages(data, name=""):
+    """How many pages can be shown on screen: 0 when the file is not a picture or a PDF."""
+    k = sniff(data, name)
+    if k == "image":
+        return 1
+    if k != "pdf":
+        return 0
+    import pypdfium2
+    try:
+        with pypdfium2.PdfDocument(data) as d:
+            return len(d)
+    except pypdfium2.PdfiumError:
+        return 0
+
+
+@one_at_a_time
+def page(data, name, n):
+    """One page as a PNG, drawn here, so nothing inside the document can run in the window."""
+    from PIL import Image
+    if sniff(data, name) == "image":
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        im.thumbnail((1800, 2600))
+    else:
+        import pypdfium2
+        with pypdfium2.PdfDocument(data) as d:
+            if not 0 <= n < len(d):
+                raise FileError("There is no such page.")
+            p = d[n]
+            im = p.render(scale=min(2.0, 1500 / max(p.get_width(), 1))).to_pil().convert("RGB")
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
