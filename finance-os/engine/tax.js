@@ -1,0 +1,54 @@
+/* Income tax from the books: disallowances, computation, advance tax and tax-audit working papers. */
+(function (G) {
+  'use strict';
+  const C = G.Core, B = G.Books, L = G.Law, St = G.Store, { num, r2, r0 } = C;
+  const exp = (S, l) => St.GROUPS[S.ledgers[l].group][0] === 'E' && S.ledgers[l].group !== 'Tax expense';
+
+  // Every bill that looks liable to TDS, run again from zero so that thresholds count bills on which none was deducted.
+  const tdsGaps = (S, fy) => B.cached(S, 'gaps' + fy, () => {
+    const rows = []; for (const v of B.effective(S)) if (v.type === 'Purchase' && C.fyOf(v.date) === fy) {
+      const l = S.ledgers[v.party] || {}, pan = l.pan || (l.gstin || '').slice(2, 12), pt = l.ptype || ({ P: 'Individual', H: 'HUF', F: 'Firm' })[pan[3]] || 'Company'; let code = v.tds && v.tds.code, base = v.tds ? v.tds.base : 0;
+      if (!code && l.tdsCode !== 'none') { const it = (v.gst ? v.gst.items : []).filter(i => { const r = G.Intake.RULES.find(r => i.hsn && r[1].test(i.hsn)); return (r && r[5]) || l.tdsCode; }); if (it.length) { const r = G.Intake.RULES.find(r => it[0].hsn && r[1].test(it[0].hsn)); code = G.TDS.toCode(l.tdsCode || r[5], pt); base = r2(it.reduce((t, i) => t + num(i.taxable), 0)); } }
+      if (code) rows.push(Object.assign(C.make('deductions', { party: l.name, pan, ptype: pt, code, date: v.date, amount: base }), { _id: v.id, _v: v, _t: v.tds ? num(v.tds.tax) : 0 }));
+    }
+    return G.TDS.compute({ challans: [], deductions: rows }, fy).filter(y => y.calc - y.src._t > 1).map(y => ({ v: y.src._v, party: y.party, code: y.code, name: G.TDS.K[y.code][2], base: y.base, amount: num(y.amount), want: y.calc, got: y.src._t, short: r2(y.calc - y.src._t) }));
+  });
+  const cashOver = (S, from, to, limit = 10000) => { const m = {}; for (const v of B.effective(S)) if (v.date >= from && v.date <= to) { const c = v.lines.find(l => S.ledgers[l.l].group === 'Cash in hand' && l.a < 0); if (!c) continue; const d = v.lines.find(l => l.a > 0 && (exp(S, l.l) || S.ledgers[l.l].group === 'Sundry creditors')); if (!d) continue; const k = v.date + '|' + (v.party || d.l); (m[k] = m[k] || { date: v.date, party: S.ledgers[v.party || d.l].name, amt: 0, vs: [] }).amt += -c.a / 100; m[k].vs.push(v); } return Object.values(m).filter(x => x.amt > limit); };
+  const msmeOver = (S, at) => B.ageing(S, 'Sundry creditors', at).filter(a => a.msme).flatMap(a => a.bills.filter(b => b.days > 45).map(b => ({ party: a.name, id: a.id, ...b, amt: b.a / 100 })));
+  const related = (S, from, to) => { const o = []; for (const v of B.effective(S)) if (v.date >= from && v.date <= to) { const id = v.party || (v.lines.find(l => S.ledgers[l.l].related) || {}).l, l = S.ledgers[id]; if (l && l.related) o.push({ v, party: l.name, rel: l.related, amt: v.lines.filter(x => x.a > 0).reduce((t, x) => t + x.a, 0) / 100 }); } return o; };
+  const dues = (S, at) => Object.keys(S.ledgers).filter(k => S.ledgers[k].group === 'Duties and taxes').map(k => ({ id: k, name: S.ledgers[k].name, amt: -B.balance(S, k, at) / 100 })).filter(x => x.amt > 1);
+
+  const taxFor = (co, inc) => {
+    inc = Math.max(0, Math.round(inc / 10) * 10); const mk = (name, rate, sur, cess = 4) => { const t = inc * rate / 100, s = t * sur / 100, c = (t + s) * cess / 100; return { name, inc, rate, base: r0(t), sur: r0(s), cess: r0(c), tax: Math.round((t + s + c) / 10) * 10 }; };
+    if (/company/i.test(co.type)) return co.regime === 'normal' ? mk('Normal company rate', num(co.turnoverPrev) <= 4e9 ? 25 : 30, inc > 1e8 ? 12 : inc > 1e7 ? 7 : 0) : mk('Concessional company rate', 22, 10);
+    if (/llp|partnership/i.test(co.type)) return mk('Firm and LLP rate', 30, inc > 1e7 ? 12 : 0);
+    const s = G.TDS.salaryTax({ gross: 0, otherIncome: inc, regime: co.regime === 'old' ? 'old' : 'new' }); return { name: co.regime === 'old' ? 'Individual slabs, old regime' : 'Individual slabs, new regime', inc, base: s.slab - s.rebate, sur: s.surcharge, cess: s.cess, tax: s.tax };
+  };
+  const compute = (S, fy, asAt) => {
+    const [from, end] = B.fyRange(fy), to = asAt && asAt < end ? asAt : end, on = fy >= 2026 ? '2026-04-01' : from, p = B.pl(S, from, to), dep = ((p.lines.find(l => l.line === 'Depreciation and amortisation') || {}).total || 0) / 100, it = B.depIT(S, fy).reduce((t, b) => t + b.dep, 0) / 100, frac = to < end ? (C.days(from, to) + 1) / (C.days(from, end) + 1) : 1;
+    const gaps = tdsGaps(S, fy), cash = cashOver(S, from, to), ms = msmeOver(S, to), sum = (a, f) => r2(a.reduce((t, x) => t + f(x), 0)), noTds = sum(gaps.filter(g => !g.got), g => g.amount * 0.3);
+    const rows = [['Profit before tax as per books', p.pbt / 100, '', null], ['Add: depreciation in books', dep, L.cite('depIT', on), null], ['Less: depreciation under tax rules' + (frac < 1 ? ' (for the part year)' : ''), -r2(it * frac), L.cite('depIT', on), null], ['Add: 30% of expenses with no TDS', noTds, L.cite('tdsDisallow', on), gaps.filter(g => !g.got).map(g => g.v.id)], ['Add: cash payments over the limit', sum(cash, c => c.amt), L.cite('cash', on), cash.flatMap(c => c.vs.map(v => v.id))], ['Add: overdue to micro and small suppliers', sum(ms, m => m.amt), L.cite('msme', on), ms.map(m => m.v && m.v.id).filter(Boolean)]];
+    const ti = r2(rows.reduce((t, r) => t + r[1], 0)), tax = taxFor(S.company, ti), paid = B.balance(S, 'advTax', to) / 100, tds = B.balance(S, 'tdsRec', to) / 100, dv = p.pbt / 100 ? 1 : 0;
+    return { fy, from, to, rows, income: ti, tax, advance: paid, tds, due: r2(tax.tax - paid - tds), frac, full: r2(ti / (frac || 1)), effective: dv && p.pbt ? r2(tax.tax / (p.pbt / 100) * 100) : 0, part: frac < 1 };
+  };
+  const advance = (S, fy, at) => { const c = compute(S, fy, at), est = taxFor(S.company, c.full).tax, tds = c.part ? r2(c.tds / c.frac) : c.tds, net = Math.max(0, est - tds), mv = B.ledger(S, 'advTax', `${fy}-04-01`, `${fy + 1}-03-31`).rows.filter(r => r.v.type === 'Payment' || r.a > 0); return { est, tds, net, rows: [[15, `${fy}-06-15`], [45, `${fy}-09-15`], [75, `${fy}-12-15`], [100, `${fy + 1}-03-15`]].map(([pc, due]) => { const paid = mv.filter(r => r.v.date <= due).reduce((t, r) => t + r.a, 0) / 100, want = r0(net * pc / 100); return { pc, due, want, paid, short: Math.max(0, r2(want - paid)), int: due < at && paid < want * (pc === 15 ? 0.8 : pc === 45 ? 0.8 : 1) ? r0((want - paid) * 0.01 * (pc === 100 ? 1 : 3)) : 0 }; }), prov: L.cite('advTax', `${fy}-04-01`) }; };
+
+  // Tax-audit working papers. `auto` rows come from the books; the rest are listed for the auditor to complete.
+  const auditPapers = (S, fy) => {
+    const [from, to0] = B.fyRange(fy), to = to0 > C.today() ? C.today() : to0, on = from, gaps = tdsGaps(S, fy), cash = cashOver(S, from, to), ms = msmeOver(S, to), rel = related(S, from, to), blk = B.depIT(S, fy), du = dues(S, to), R = B.ratios(S, from, to), pur = B.reg(S).purchases.filter(r => r.docDate >= from && r.docDate <= to);
+    const loans = B.effective(S).filter(v => v.date >= from && v.date <= to && v.lines.some(l => S.ledgers[l.l].group === 'Cash in hand') && v.lines.some(l => /loans$/i.test(S.ledgers[l.l].group) && Math.abs(l.a) >= 2000000));
+    const gs = { reg: r2(pur.filter(r => r.gstin && r.category === 'Taxable').reduce((t, r) => t + num(r.taxable), 0)), ex: r2(pur.filter(r => r.category !== 'Taxable').reduce((t, r) => t + num(r.taxable), 0)), un: r2(pur.filter(r => !r.gstin && r.category === 'Taxable').reduce((t, r) => t + num(r.taxable), 0)) };
+    const f = n => '₹' + Math.round(n).toLocaleString('en-IN'), c = (no, name, head, rows, note) => ({ no, name, head, rows, note: note || '', auto: true });
+    return { form: fy >= 2026 ? 'Form 26' : 'Form 3CD with 3CA or 3CB', prov: L.cite('taxAudit', on), fy, list: [
+      c('4', 'Indirect tax registrations', ['Registration', 'Number'], [['GST', S.company.gstin || 'None']]), c('11', 'Books of account kept', ['Book'], [['Cash book, bank book, journal, ledger, sales register, purchase register, stock record (computerised, with audit trail)']]), c('13', 'Method of accounting', ['Method'], [['Mercantile']]),
+      c('18', 'Depreciation by block', ['Block', 'Rate', 'Opening', '180 days or more', 'Under 180 days', 'Sold', 'Depreciation', 'Closing'], blk.map(b => [b.block, b.rate + '%', b.open / 100, b.full / 100, b.half / 100, b.sold / 100, b.dep / 100, b.close / 100])),
+      c('21(b)', 'Expenses disallowed for missing TDS', ['Party', 'Voucher', 'Date', 'Amount', 'TDS due', 'TDS deducted', '30% disallowed'], gaps.map(g => [g.party, g.v.no, C.dmy(g.v.date), g.amount, g.want, g.got, g.got ? 0 : r2(g.amount * 0.3)])),
+      c('21(d)', 'Cash payments above ₹10,000', ['Date', 'Paid to', 'Amount', 'Vouchers'], cash.map(x => [C.dmy(x.date), x.party, x.amt, x.vs.map(v => v.no).join(', ')])), c('22', 'Micro and small suppliers unpaid beyond 45 days', ['Supplier', 'Bill', 'Date', 'Days', 'Amount'], ms.map(m => [m.party, m.no, C.dmy(m.date), m.days, m.amt])),
+      c('23', 'Payments to related persons', ['Party', 'Relationship', 'Voucher', 'Date', 'Amount'], rel.map(r => [r.party, r.rel, r.v.no, C.dmy(r.v.date), r.amt])), c('26', 'Taxes and dues unpaid at the date shown', ['Ledger', 'Unpaid'], du.map(d => [d.name, d.amt]), `Balances at ${C.nice(to)}. Mark the ones paid before the return due date.`),
+      c('31', 'Loans taken or repaid in cash, ₹20,000 or more', ['Voucher', 'Date', 'Amount'], loans.map(v => [v.no, C.dmy(v.date), Math.max(...v.lines.map(l => l.a)) / 100])), c('34(a)', 'TDS by section', ['Section', 'Payment', 'Amount', 'TDS deducted'], Object.values(B.reg(S).deductions.filter(d => C.fyOf(d.date) === fy).reduce((m, d) => { const k = G.TDS.K[d.code] || ['', '', d.code]; (m[d.code] = m[d.code] || [fy >= 2026 ? k[1] : k[0], k[2], 0, 0]); m[d.code][2] = r2(m[d.code][2] + num(d.amount)); m[d.code][3] = r2(m[d.code][3] + num(d.tax)); return m; }, {}))),
+      c('40', 'Ratios', ['Ratio', 'Value'], R.map(r => [r[0], r[1] == null ? 'Not applicable' : r2(r[1]) + (r[2] === '₹' ? '' : ' ' + r[2])])), c('44', 'Expenditure by GST status of the supplier', ['Status', 'Amount'], [['Registered suppliers', gs.reg], ['Exempt supplies', gs.ex], ['Unregistered suppliers', gs.un]]),
+      ...[['9', 'Partners or members and profit shares'], ['14', 'Method of stock valuation'], ['16', 'Amounts not credited to profit and loss'], ['17', 'Property sold below stamp value'], ['20', 'Bonus and employee contributions paid late'], ['32', 'Losses carried forward'], ['35', 'Quantitative details of principal items'], ['41', 'Tax demands and refunds under other laws']].map(([no, name]) => ({ no, name, auto: false, rows: [], head: [] }))
+    ].sort((a, b) => parseFloat(a.no) - parseFloat(b.no)), note: fy >= 2026 ? 'Clause numbers follow the old Form 3CD. Form 26 is arranged differently, so map these papers to its parts before filing.' : '', f };
+  };
+  G.Tax = { tdsGaps, cashOver, msmeOver, related, dues, compute, taxFor, advance, auditPapers };
+})(globalThis);
