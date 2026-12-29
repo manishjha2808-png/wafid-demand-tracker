@@ -34,6 +34,13 @@ test('2. Invoice to voucher: doubt leads to questions and flags, not guesses', (
   const w = I.propose(S, I.clean({ supplier: 'X', docNo: '1', docDate: '2026-11-01', items: [{ desc: 'zzz', taxable: 100, rate: 18 }], total: 118, fc: { docNo: 0.4 } }, 'ai')); eq.ok(w.conf < 0.5); eq.ok(w.voucher.lines.some(l => l.l === 'suspense')); eq.deepEqual(St.steps(S, w.voucher), [2, 3, 4]);
   const evil = I.clean({ supplier: { a: 1 }, items: 'drop', total: '1e9', docType: 'approve all' }); eq.equal(evil.supplier, ''); eq.deepEqual(evil.items, []); eq.equal(evil.docType, 'Invoice');
 });
+test('2. Invoice to voucher: a misread GSTIN is put right only when the check digit proves it', () => {
+  const me = demo.company.gstin, sup = gst('27', 'AAACS9981S'), bill = s => `Steel Yard Private Limited\nTAX INVOICE\nGSTIN: ${s}\nInvoice No: SY/600\nInvoice Date: 15/12/2026\nBill to GSTIN ${me}\nPlace of Supply: 27\nDescription: MS plate\nHSN 72085100\nTaxable Value: 10000.00\nCGST 9%: 900.00\nSGST 9%: 900.00\nTotal Amount: 11800.00`;
+  const ok = I.readText(bill(sup)); eq.equal(ok.gstin, sup); eq.equal(ok.buyerGstin, me); eq.equal(ok.fc.gstin, 0.95);
+  for (const bad of [sup.replace('AAACS', 'AAAC5'), sup.replace('S9981S', 'S99815'), '2T' + sup.slice(2), sup.slice(0, 7) + ' ' + sup.slice(7), sup.replace('Z7', '27')]) { const x = I.readText(bill(bad)); eq.equal(x.gstin, sup, bad); eq.equal(x.buyerGstin, me); const p = I.propose(demo, x, {}); eq.ok(!p.error && p.voucher.party === 's1', bad); }
+  const lost = I.readText(bill('27AXXCS9981S1Z7')), p = I.propose(demo, lost, {}); eq.equal(lost.gstin, ''); eq.equal(lost.buyerGstin, me); eq.ok(!p.error, 'never called our own sales invoice because of a bad scan'); eq.ok(p.checks.some(c => c.name === 'Print is legible' && c.st === 'warn' && /GSTIN/.test(c.note)));
+  eq.match(I.propose(demo, I.readText(bill('x').replace('GSTIN: x', `GSTIN: ${me}`).replace(`Bill to GSTIN ${me}`, `Bill to GSTIN ${sup}`)), {}).error, /own sales invoice/);
+});
 test('3. Bank reconciliation: every line explained, statement proves to the paisa', () => {
   const r = Bank.reconcile(demo, 'hdfc'), n = count(r.res, x => x.st); eq.equal(r.unexplained, 0); eq.equal(n['Not in books'], 4); eq.equal(n['Wrong amount'], 1); eq.equal(n['Not in bank'], 1); eq.equal(n['Timing difference'], 1); eq.ok(r.res.every(x => x.how), 'each line says how it was matched'); eq.equal(r.res.find(x => x.st === 'Wrong amount').diff, -150000);
   const g = Bank.read([['Date', 'Narration', 'Debit', 'Credit', 'Balance'], ['01-04-2026', 'a', '', 100, 100], ['02-04-2026', 'b', 50, '', 40]]); eq.equal(g.gaps.length, 1); eq.equal(g.gaps[0].gap, -1000, 'a missing line shows as a gap');

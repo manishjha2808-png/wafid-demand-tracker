@@ -26,6 +26,7 @@ Guide in Hinglish: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 | GSTR-1 and GSTR-3B files | Prepared from the books as JSON. Not yet validated in the GSTN offline tool. |
 | Payroll, other countries' taxes, mobile apps, industry modules, screens in other languages | Not built. |
 | ISO 27001, SOC 2 | No certification. Security has been tested only by the tests in this repository. |
+| Reading bills | Tested on made-up bills only: 60 tilted, blurred scans gave 49 fully right, 11 flagged for a person, none wrong without a warning. Real bills vary more, so review every reading. |
 | Rules marked "confirm" on the Rules page | A professional should check these against the official text before relying on them. |
 
 ## Develop

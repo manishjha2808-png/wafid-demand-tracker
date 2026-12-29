@@ -5,8 +5,22 @@
   const C = G.Core, B = G.Books, L = G.Law, { num, r2, up } = C, { P, H } = B;
 
   // ---------- reading plain text (text PDFs, pasted bills) ----------
+  // A GSTIN has a fixed shape and a check digit, so a common misreading (S for 5, O for 0) can be put right and proved.
+  // It is used only when exactly one correction passes the check, and it is always shown as hard to read.
+  const DIG = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', A: '4', S: '5', G: '6', T: '7', B: '8' }, LET = { 0: 'O', 1: 'I', 2: 'Z', 4: 'A', 5: 'S', 6: 'G', 8: 'B' };
+  const mendGstin = s => {
+    if (s.length !== 15) return ''; const ch = [...s].map((c, i) => i < 2 || (i > 6 && i < 11) ? DIG[c] || c : i < 7 || i === 11 ? LET[c] || c : i === 13 ? 'Z' : c), alt = c => [...new Set([c, DIG[c], LET[c]].filter(Boolean))], out = new Set();
+    for (const e of alt(ch[12])) for (const k of alt(ch[14])) { const g = [...ch.slice(0, 12), e, 'Z', k].join(''); if (C.gstinOK(g)) out.add(g); } return out.size === 1 ? [...out][0] : '';
+  };
+  // Every GSTIN on the page, in order, with how it was read and whether a buyer's label stands before it.
+  const gstins = t => {
+    const T = t.toUpperCase(), seen = new Set(), out = [], put = (raw, at) => { const s = raw.replace(/\s/g, ''); if (s.length !== 15 || (s.match(/\d/g) || []).length < 4 || (s.match(/[A-Z]/g) || []).length < 4 || out.some(o => Math.abs(o.at - at) < 6)) return; const ok = C.gstinOK(s), g = ok ? s : mendGstin(s), near = T.slice(Math.max(0, at - 70), at).split('\n').slice(-2).join(' '); if (g && seen.has(g)) return; seen.add(g || s); out.push({ g, ok, at, buyer: /BILL(ED)?\s*TO|BUYER|CONSIGNEE|RECIPIENT|SHIP(PED)?\s*TO|CUSTOMER/.test(near) }); };
+    for (const m of T.matchAll(/\b[0-9A-Z]{15}\b/g)) put(m[0], m.index);
+    for (const m of T.matchAll(/GSTIN?\s*(?:NO|\/UIN)?[^0-9A-Z\n]{0,6}((?:[0-9A-Z][ ]?){14}[0-9A-Z])(?![0-9A-Z])/g)) put(m[1], m.index + m[0].indexOf(m[1]));
+    return out.sort((a, b) => a.at - b.at);
+  };
   const readText = t => {
-    const x = { from: 'text', items: [], fc: {} }, gst = [...new Set((t.toUpperCase().match(/\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/g) || []))], find = (re, k, c = 0.95) => { const m = t.match(re); if (m) { x[k] = m[1].trim(); x.fc[k] = c; } };
+    const x = { from: 'text', items: [], fc: {} }, all = gstins(t), gst = all.map(o => o.g).filter(Boolean), find = (re, k, c = 0.95) => { const m = t.match(re); if (m) { x[k] = m[1].trim(); x.fc[k] = c; } };
     x.gstins = gst; find(/(?:tax\s+)?invoice\s*(?:no|number|#)\s*[.:]*\s*([A-Z0-9][A-Z0-9/-]{0,15})/i, 'docNo'); if (!x.docNo) find(/(?:bill|note)\s*(?:no|number)\s*[.:]*\s*([A-Z0-9][A-Z0-9/-]{0,15})/i, 'docNo', 0.9);
     find(/(?:invoice\s*|bill\s*|note\s*)?dated?\s*[.:]*\s*(\d{1,2}[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/. ]\d{2,4})/i, 'docDate'); x.docDate = C.toISO(x.docDate);
     find(/(?:grand\s*total|total\s*(?:invoice\s*)?(?:value|amount|payable)|amount\s*payable)\s*[.:]*\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i, 'total'); x.total = num(x.total);
@@ -15,7 +29,8 @@
     const amt = re => { const m = t.match(re); return m ? num(m[1]) : 0; }, A = '\\s*(?:@?\\s*[\\d.]+\\s*%)?\\s*[.:]*\\s*(?:rs\\.?|inr|₹)?\\s*([\\d,]+\\.\\d{2})';
     const tx = amt(new RegExp('taxable\\s*(?:value|amount)' + A, 'i')) || amt(new RegExp('sub\\s*-?total' + A, 'i')), ig = amt(new RegExp('\\bIGST' + A, 'i')), cg = amt(new RegExp('\\bCGST' + A, 'i')), sg = amt(new RegExp('\\b(?:SGST|UTGST)' + A, 'i')), hsn = (t.match(/(?:HSN|SAC)[^0-9]{0,20}(\d{4,8})/i) || [])[1] || '';
     if (tx) { const rate = r2((ig + cg + sg) / tx * 100); x.items = [{ desc: (t.match(/description\s*[.:]+\s*([^\n]+)/i) || [])[1] || '', hsn, taxable: tx, rate: G.GST.ratesOn(x.docDate || C.today()).reduce((a, b) => Math.abs(b - rate) < Math.abs(a - rate) ? b : a, 0), igst: ig, cgst: cg, sgst: sg }]; x.fc.items = x.total && Math.abs(tx + ig + cg + sg - x.total) <= 1 ? 0.97 : 0.9; } // the bill's own arithmetic proves the reading
-    x.supplier = (t.split('\n').map(s => s.trim()).find(s => s && !/invoice|original|duplicate|gstin|credit note/i.test(s)) || '').slice(0, 80); x.gstin = gst[0] || ''; x.buyerGstin = gst[1] || ''; return x;
+    x.supplier = (t.split('\n').map(s => s.trim()).find(s => s && !/invoice|original|duplicate|gstin|credit note/i.test(s)) || '').slice(0, 80); 
+    const sup = all.find(o => !o.buyer), buy = all.find(o => o.buyer) || all.find(o => o !== sup); x.gstin = sup ? sup.g : ''; x.buyerGstin = buy ? buy.g : ''; if (sup) x.fc.gstin = sup.ok ? 0.95 : sup.g ? 0.8 : 0.5; return x;
   };
   const S_ = v => typeof v === 'string' ? v.trim().slice(0, 200) : typeof v === 'number' ? String(v) : '';
   // Model output is untrusted input: every field is re-typed here.
