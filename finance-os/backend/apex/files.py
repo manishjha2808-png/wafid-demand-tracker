@@ -268,9 +268,13 @@ def detect(data, name=""):
             return "26as"
         return "bill"
     try:
-        head = " ".join(str(c) for r in rows(data, name)[:40] for c in r).lower()
+        t = rows(data, name)
+        head = " ".join(str(c) for r in t[:40] for c in r).lower()
     except FileError:
         return "unknown"
+    top = [{re.sub(r"[^a-z0-9]", "", str(c).lower()) for c in r} for r in t[:20]]
+    if any({"account", "glaccount", "accountcode", "mainaccount"} & h and {"period", "postingperiod", "fiscalperiod", "accountingperiod"} & h and {"transno", "documentno", "documentnumber", "voucherno", "voucher", "journalno"} & h and any(c.startswith("amount") for c in h) for h in top):
+        return "gl"
     if "tan of deductor" in head:
         return "26as"
     if re.search(r"information (category|description)", head) and "source" in head:

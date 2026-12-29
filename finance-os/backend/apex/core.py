@@ -416,6 +416,8 @@ class Apex:
             p = e.call("plan", cid, "tally", {"text": files.text(data), "name": name, "groups": opts.get("groups")})
         elif kind in ("trial", "daybook"):
             p = e.call("plan", cid, "table", {"rows": files.rows(data, name), "kind": kind, "name": name, "groups": opts.get("groups")})
+        elif kind == "gl":
+            p = e.call("plan", cid, "gl", {"rows": files.rows(data, name), "name": name, "groups": opts.get("groups"), "oneSided": opts.get("oneSided") is True, "today": now()[:10]})
         elif kind in ("sales", "purchases"):
             p = e.call("plan", cid, kind, {"rows": files.rows(data, name), "name": name})
         elif kind == "bank":
@@ -447,7 +449,7 @@ class Apex:
         self.plans[t] = {"cid": cid, "cmd": cmd, "args": args, "data": data, "name": name, "kind": kind, "ok": p["ok"]}
         if len(self.plans) > 20:
             self.plans.pop(next(iter(self.plans)))
-        return {"kind": kind, "token": t, "ok": p["ok"], "err": p["err"][:100], "warn": p["warn"][:100], "n": p.get("n"), "period": p.get("period") or (args or {}).get("period"), "control": {k: v for k, v in (p.get("control") or {}).items() if k != "close"}, "mapped": (p.get("mapped") or [])[:2000], "open": p.get("open"), "close": p.get("close")}
+        return {"kind": kind, "token": t, "ok": p["ok"], "err": p["err"][:100], "warn": p["warn"][:100], "n": p.get("n"), "oneSided": p.get("oneSided"), "period": p.get("period") or (args or {}).get("period"), "control": {k: v for k, v in (p.get("control") or {}).items() if k != "close"}, "mapped": (p.get("mapped") or [])[:2000], "open": p.get("open"), "close": p.get("close")}
 
     def commit_import(self, s, token):
         p = self.plans.get(token)
