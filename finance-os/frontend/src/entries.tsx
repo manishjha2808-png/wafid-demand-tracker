@@ -167,7 +167,7 @@ export function Docs() {
 }
 
 // ---------- import ----------
-const KIND: Record<string, string> = { tally: 'Tally masters and vouchers', trial: 'Trial balance or ledger list', daybook: 'Day book', sales: 'Sales register', purchases: 'Purchase register', bank: 'Bank statement', gstr2b: 'GSTR-2B', 'GSTR-1': 'Filed GSTR-1', 'GSTR-3B': 'Filed GSTR-3B', '26as': 'Form 26AS' }
+const KIND: Record<string, string> = { credit: 'Electronic credit ledger', ais: 'AIS (CSV or Excel)', tally: 'Tally masters and vouchers', trial: 'Trial balance or ledger list', daybook: 'Day book', sales: 'Sales register', purchases: 'Purchase register', bank: 'Bank statement', gstr2b: 'GSTR-2B', 'GSTR-1': 'Filed GSTR-1', 'GSTR-3B': 'Filed GSTR-3B', '26as': 'Form 26AS' }
 export function Import() {
   const { cid, toast, refresh, go, q, meta } = useApp(), [kind, setKind] = useState('auto'), [p, setP] = useState<D>(null), [file, setFile] = useState<File | null>(null), [tray, setTray] = useState(''), [res, setRes] = useState<D>(null), [run, busy] = useAct(), b = useView<D[]>('batches'), [undo, setUndo] = useState<D>(null), ex = useExec(), [inbox, setInbox] = useState<D[]>([]), [filed, setFiled] = useState({ arn: '', on: meta.at })
   const load = () => { get<D[]>('/api/tray').then(l => setInbox(l.filter(x => x.status === 'new')), () => 0) }

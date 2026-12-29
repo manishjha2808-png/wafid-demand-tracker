@@ -435,6 +435,11 @@ class Apex:
         elif kind == "26as":
             p = {"cmd": "portal.ledger", "args": {"kind": "26as", "rows": files.tds26(files.rows(data, name))}, "ok": True, "err": [], "warn": []}
             p["n"] = len(p["args"]["rows"])
+        elif kind in ("credit", "ais"):
+            t = files.rows(data, name)
+            got = files.credit_ledger(t) if kind == "credit" else files.ais(t, name)
+            p = {"cmd": "portal.ledger", "args": {"kind": kind, "rows": got}, "ok": True, "err": [], "n": len(got),
+                 "warn": [f"Closing balance on {got[0]['at']}: IGST {got[0]['igst']:.2f}, CGST {got[0]['cgst']:.2f}, SGST {got[0]['sgst']:.2f}."] if kind == "credit" else [f"Read as financial year {got[0]['fy']}-{(got[0]['fy'] + 1) % 100:02d}."]}
         else:
             raise Refused("That import type is not known.")
         cmd, args = p.get("cmd") or "import.batch", p.get("args")
@@ -451,7 +456,7 @@ class Apex:
         r = self.exec(s, p["cid"], p["cmd"], p["args"])
         self.plans.pop(token, None)
         try:                                         # keep the source file; a repeat upload of the same file is not an error here
-            self.add_doc(s, p["cid"], p["data"], p["name"], {"bank": "bank", "gstr2b": "gst", "GSTR-1": "gst", "GSTR-3B": "gst", "26as": "tax"}.get(p["kind"], "import"))
+            self.add_doc(s, p["cid"], p["data"], p["name"], {"bank": "bank", "gstr2b": "gst", "GSTR-1": "gst", "GSTR-3B": "gst", "credit": "gst", "26as": "tax", "ais": "tax"}.get(p["kind"], "import"))
         except Refused:
             pass
         self.db.log("import", s["name"], f"Imported {p['kind']} file.", now())

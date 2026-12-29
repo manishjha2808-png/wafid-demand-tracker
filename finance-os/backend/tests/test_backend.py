@@ -396,3 +396,17 @@ def test_postgres(tmp_path):
         b.apex.db.run("DELETE FROM events")
     assert b.apex.db.one("SELECT COUNT(*) FROM events")[0] > 150
     b.apex.close()
+
+
+def test_credit_ledger_and_ais_files(demo):
+    led = "Date,Reference,Description,Type,IGST,CGST,SGST,Cess,Total,Balance available: Integrated,Central,State,Cess,Total\n05/12/2026,A1,ITC accrued,Credit,10,0,0,0,10,10,0,0,-,10\n20/12/2026,A2,ITC accrued,Credit,\"1,00,000.00\",5,5,0,100010,\"1,00,010.00\",5,5,-,\"1,00,020.00\"\n"
+    p = demo.post(f"/api/c/{demo.cid}/import", {"kind": "auto"}, files={"file": ("ledger.csv", led.encode())})
+    assert p["kind"] == "credit" and "IGST 100010.00" in p["warn"][0]
+    demo.post("/api/import/commit", {"token": p["token"]})
+    bad = led.replace("1,00,020.00", "9,99,999.00")
+    r = demo.c.post(f"/api/c/{demo.cid}/import", data={"kind": "credit"}, files={"file": ("l.csv", bad.encode())}, headers={"x-apex": "1"})
+    assert r.status_code == 400 and "do not add up" in r.text
+    a = "Financial Year,2024-25\nInformation Category,Information Source,Amount\nInterest from deposit,Some Bank,\"12,000\"\n"
+    p = demo.post(f"/api/c/{demo.cid}/import", {"kind": "auto"}, files={"file": ("ais.csv", a.encode())})
+    assert p["kind"] == "ais" and p["n"] == 1 and "2024-25" in p["warn"][0]
+    demo.post("/api/import/commit", {"token": p["token"]})

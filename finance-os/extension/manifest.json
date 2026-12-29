@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "APEX CONNECT",
+  "version": "0.1.0",
+  "description": "Hands statements you download from tax, MCA and bank portals to APEX on this computer. Sends nothing to the internet.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnXQB1avAq/MHfIy6wHjb6HKbvkH0vFwChtX9NSfOlvbpzsZuGxQhVtZBSlslRFwJXz1eZQaCDBo3cZ4SN0c5fhXvsB0zpy+je82BtPaotEO+3bkVBVhC1aXl4jAbREknZ1qRdiOXOW6M3qFrFNmhIQeSCX+bQYV3ENDzhzqyfFBYa/SU45LCAHahHxt373hiw8Tv9SxZD4yN90r2YfPhzy6BLQPIwN0SlAVR+lxWq9XB7GDg8dc2x/eWJ9cXQyb2LyBvvVQKK0U79eqe5BLPk0TdAjhkgghNl4y5+UnU+mO0WMgxD2apruvUX9KxWRF2QqiMH1q83gvNz5LvsEPq4QIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["downloads", "storage", "nativeMessaging", "activeTab", "scripting"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "APEX CONNECT", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_security_policy": { "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'" }
+}

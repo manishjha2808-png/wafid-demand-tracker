@@ -273,6 +273,10 @@ def detect(data, name=""):
         return "unknown"
     if "tan of deductor" in head:
         return "26as"
+    if re.search(r"information (category|description)", head) and "source" in head:
+        return "ais"
+    if re.search(r"balance available|electronic credit ledger", head) and "integrated" in head:
+        return "credit"
     if re.search(r"narration|withdrawal|closing balance|transaction remarks", head) and "date" in head:
         return "bank"
     if "gstin" in head and re.search(r"supplier|vendor|itc", head):
@@ -300,6 +304,62 @@ def tds26(rows_):
             out.append({"name": name, "tan": c[t], "amount": nums[0], "tds": nums[1]})
     if not out:
         raise FileError("No deductor lines were found. Use the text (^) file of Form 26AS, not the PDF.")
+    return out
+
+
+def _amt(x):
+    x = str(x).replace(",", "").replace("₹", "").strip()
+    return 0.0 if x in ("", "-") else float(x) if re.fullmatch(r"-?\d+(\.\d+)?", x) else None
+
+
+def _day(x):
+    from datetime import datetime
+    for f in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d-%b-%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(str(x).strip(), f).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def credit_ledger(rows_):
+    """Closing balance of the electronic credit ledger. The last five columns are IGST, CGST, SGST, cess and their total,
+    and the total must agree, so a table read with its columns shifted is refused rather than trusted."""
+    best = None
+    for r in rows_:
+        d = next((x for x in map(_day, r[:4]) if x), None)
+        n = [_amt(x) for x in r[-5:]]
+        if d and len(r) >= 7 and None not in n:
+            if abs(sum(n[:4]) - n[4]) > 1:
+                raise FileError(f"On {d} the balances do not add up to the total column. Check that the whole table was copied.")
+            if not best or d >= best["at"]:
+                best = {"at": d, "igst": n[0], "cgst": n[1], "sgst": n[2], "cess": n[3]}
+    if not best:
+        raise FileError("No dated balance lines were found. The table needs a date and the five 'Balance available' columns.")
+    return [best]
+
+
+def ais(rows_, name=""):
+    """Annual Information Statement saved as CSV or Excel."""
+    t = " ".join([name] + [str(c) for r in rows_[:15] for c in r])
+    m = re.search(r"(20\d\d)\s*-\s*(?:20)?\d\d", t)
+    if not m:
+        raise FileError("The financial year is not shown in this file. Put it in the file name, for example AIS 2025-26.csv.")
+    fy = int(m[1]) - (1 if re.search(r"(assessment year|\bA\.?Y\.?)\W{0,3}" + m[1], t, re.I) else 0)
+    at, out = None, []
+    for r in rows_:
+        c = [str(x).strip() for x in r]
+        low = [x.lower() for x in c]
+        if at is None or any(re.search(r"information (category|description)", x) for x in low):
+            f = lambda q: next((i for i, x in enumerate(low) if re.search(q, x)), None)      # noqa: E731
+            k, src, a = f(r"information (category|description)"), f(r"source"), f(r"amount|value")
+            if None not in (k, src, a):
+                at = k, src, a
+            continue
+        if max(at) < len(c) and c[at[0]] and _amt(c[at[2]]):
+            out.append({"fy": fy, "category": c[at[0]], "source": c[at[1]], "amount": _amt(c[at[2]])})
+    if not out:
+        raise FileError("No amounts were found. The file needs columns for information category, source and amount.")
     return out
 
 
