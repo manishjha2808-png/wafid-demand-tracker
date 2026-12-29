@@ -1,6 +1,6 @@
 name: APEX for Windows
 # Builds the installer, then installs and runs it on two Windows generations.
-# windows-2022 shares its core with Windows 10, windows-2025 with Windows 11.
+# windows-2025 is the same build as Windows 11 24H2. windows-2022 is the closest to Windows 10 on offer.
 on:
   workflow_dispatch:
   push:

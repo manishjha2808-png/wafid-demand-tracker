@@ -13,7 +13,7 @@ Offline-first accounting for Indian businesses: books, bills, bank and GST recon
 3. Open APEX, choose a password, and **write down the recovery code**. Without the password or that code nobody can open the books.
 4. Open the sample company first. It has made-up figures and planted mistakes.
 
-The installer is built by [the Windows workflow](../.github/workflows/apex-windows.yml): open its latest run and download `APEX-Windows-installer`. The same run installs, uses and uninstalls it on Windows Server 2022 (same core as Windows 10) and Windows Server 2025 (same core as Windows 11).
+The installer is built by [the Windows workflow](../.github/workflows/apex-windows.yml): open its latest run and download `APEX-Windows-installer`. The same run installs, uses and uninstalls it on Windows Server 2022 and Windows Server 2025. Server 2025 is the same build as Windows 11 24H2. Server 2022 is the closest to Windows 10 that GitHub offers; it is not Windows 10 itself.
 
 Guide in Hinglish: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 

@@ -28,4 +28,4 @@ Desktop window (Tauri) ── http://127.0.0.1 ──> FastAPI backend ──> S
 
 **Six checks on a drafted entry:** reading, classification, tax, reconciliation, second check, human approval. The backend repeats them on every submission, so a client cannot hide a warning.
 
-**Volume.** 1,00,000 journal vouchers import and re-verify in about 5 seconds. 24,000 GST invoices are matched to GSTR-2B, audited and shown in about 3 seconds after each change. Both were measured on a 4-core machine.
+**Volume.** 1,00,000 journal vouchers import and re-verify in about 5 seconds. 24,000 GST invoices are matched to GSTR-2B, audited and shown in about 3 seconds after each change. Both were measured on a 4-core machine. The first case used about 0.9 GB of memory.
