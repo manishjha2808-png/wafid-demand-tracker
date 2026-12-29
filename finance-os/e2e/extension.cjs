@@ -40,14 +40,14 @@ const site = http.createServer((q, r) => { if (q.url === '/2b') { r.setHeader('C
     await click('Read the tables on this page'); await until(async () => /3 rows/.test(await text()), 'table found'); await pop.shot('extension.png'); await click('Send'); t = await until(async () => { const l = await api('/api/tray'); return l.length === 2 && l }, 'table arrives')
     const blob = Buffer.from(await (await fetch(`http://127.0.0.1:${port}/api/activity?kind=import`, { headers: { cookie: jar } })).arrayBuffer()).toString(); assert.match(blob, /return\.gst\.gov\.in/)
     const got = require('child_process').execFileSync(py, ['-c', `
-import sqlite3, sys
+import json, sqlite3, sys
 sys.path.insert(0, ${JSON.stringify(path.join(root, 'backend'))})
 from apex import files, vault
 x = sqlite3.connect(sys.argv[1] + '/Database/apex.db')
 dek = vault.unwrap(x.execute('SELECT wrapped FROM logins').fetchone()[0], 'correct horse 42')
 i, p = x.execute('SELECT id, path FROM files WHERE id = ?', (sys.argv[2],)).fetchone()
-print(files.load(sys.argv[1], dek, p, i).decode())`, path.join(home, 'PROJECT_APEX'), t.find(x => /csv$/.test(x.name)).id]).toString().trim().split(/\r?\n/)
-    assert.deepEqual(got, ['Date,IGST', '01/12/2026,"1,200.00"', ',5'], 'only visible text: no form field and no hidden row')
+print(json.dumps(files.load(sys.argv[1], dek, p, i).decode()))`, path.join(home, 'PROJECT_APEX'), t.find(x => /csv$/.test(x.name)).id]).toString()
+    assert.equal(JSON.parse(got), 'Date,IGST\r\n01/12/2026,"1,200.00"\r\n,5\r\n', 'only visible text may be sent, but APEX received ' + got)
     // switched off in APEX
     await api('/api/config', { extension: false }); await pop.ev('location.reload()'); await until(async () => /switched this extension off/.test(await text()), 'off switch')
     console.log('Extension test passed'); code = 0
