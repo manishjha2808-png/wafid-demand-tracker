@@ -8,7 +8,7 @@ const up = () => fetch(`http://127.0.0.1:${port()}/api/state`).then(r => r.ok, (
 const count = n => (execSync(`tasklist /FI "IMAGENAME eq ${n}" /NH`).toString().match(new RegExp(n.replace('.', '\\.'), 'gi')) || []).length
 const start = async () => {
   const t = Date.now(); spawn(exe, [], { env: { ...process.env, APEX_DATA: root, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' }, stdio: 'ignore', detached: true }).unref()
-  await until(up, 'the backend to answer'); const br = await until(() => chromium.connectOverCDP('http://127.0.0.1:9333'), 'the window'), p = await until(() => br.contexts()[0].pages().find(x => x.url().startsWith(`http://127.0.0.1:${port()}/`)), 'the window to show APEX'); p.setDefaultTimeout(15000); console.log(`window ready after ${((Date.now() - t) / 1000).toFixed(1)} s`); return { br, p }
+  await until(up, 'the backend to answer'); await until(() => fetch('http://127.0.0.1:9333/json/version').then(r => r.ok), 'the window engine to start', 90000); const br = await until(() => chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 15000, noDefaults: true }), 'the window', 60000), p = await until(() => br.contexts()[0].pages().find(x => x.url().startsWith(`http://127.0.0.1:${port()}/`)), 'the window to show APEX'); p.setDefaultTimeout(15000); console.log(`window ready after ${((Date.now() - t) / 1000).toFixed(1)} s`); return { br, p }
 }
 ;(async () => {
   let code = 1
@@ -34,5 +34,9 @@ const start = async () => {
     await br.close().catch(() => 0); execSync(`taskkill /F /IM "${name}"`); await until(async () => count('apex-backend.exe') === 0, 'the backend to stop after the window is killed', 15000)
     const chk = JSON.parse(execFileSync(path.join(dir, 'backend', 'apex-backend.exe'), ['check', '--data', root]).toString()); assert.ok(chk.ok && chk.events > 300)
     console.log('Installed program test passed,', chk.events, 'events intact'); code = 0
-  } catch (e) { console.log('PROBLEM', e.stack); try { execSync('powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save(\'' + path.join(out, 'win-failed.png') + '\')"') } catch { /* no desktop */ } } finally { process.exit(code) }
+  } catch (e) { console.log('PROBLEM', e.stack)
+    // what state the program was in
+    for (const c of ["Get-Process apex*,msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Responding,MainWindowTitle,StartTime -AutoSize", "Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 9333,17817 | Format-Table LocalAddress,LocalPort,OwningProcess", "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Select-Object -First 1 -ExpandProperty CommandLine", "Get-ItemProperty 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\*','HKCU:\\Software\\Microsoft\\EdgeUpdate\\Clients\\*' -ErrorAction SilentlyContinue | Format-Table name,pv", "Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2;StartTime=(Get-Date).AddMinutes(-10)} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated,ProviderName,Message"]) try { console.log(execFileSync('powershell', ['-NoProfile', '-Command', c]).toString().trim().slice(0, 1800)) } catch (x) { console.log('(', x.message.slice(0, 120), ')') }
+    console.log('targets', await fetch('http://127.0.0.1:9333/json').then(r => r.text(), x => x.message))
+    try { execSync('powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save(\'' + path.join(out, 'win-failed.png') + '\')"') } catch { /* no desktop */ } } finally { process.exit(code) }
 })()

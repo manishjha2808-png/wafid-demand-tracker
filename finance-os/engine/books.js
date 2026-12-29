@@ -59,10 +59,12 @@
   };
   // Bills outstanding, oldest settled first.
   const ageing = (S, group, to) => {
-    const sgn = group === 'Sundry debtors' ? 1 : -1, out = [];
+    const sgn = group === 'Sundry debtors' ? 1 : -1, out = [], mine = {};
+    for (const id in S.ledgers) if (S.ledgers[id].group === group) mine[id] = [];
+    for (const v of posted(S).filter(v => v.date <= to).sort((a, b) => a.date < b.date ? -1 : 1)) for (const l of v.lines) if (mine[l.l]) mine[l.l].push([v, l]);
     for (const id in S.ledgers) if (S.ledgers[id].group === group) {
       const inv = []; let paid = 0; const o = (S.ledgers[id].open || 0) * sgn; if (o > 0) inv.push({ no: 'Opening balance', date: S.company.booksFrom || '2025-04-01', a: o }); else paid -= o;
-      for (const v of posted(S).filter(v => v.date <= to).sort((a, b) => a.date < b.date ? -1 : 1)) for (const l of v.lines) if (l.l === id) { const a = l.a * sgn; if (a > 0) inv.push({ no: v.gst ? v.gst.docNo : v.no, date: v.gst ? v.gst.docDate : v.date, a, v }); else paid -= a; }
+      for (const [v, l] of mine[id]) { const a = l.a * sgn; if (a > 0) inv.push({ no: v.gst ? v.gst.docNo : v.no, date: v.gst ? v.gst.docDate : v.date, a, v }); else paid -= a; }
       const left = []; for (const i of inv) { const u = Math.min(paid, i.a); paid -= u; if (i.a - u > 0) left.push({ ...i, a: i.a - u, days: C.days(i.date, to) }); }
       const b = [0, 0, 0, 0]; left.forEach(i => { b[i.days <= 30 ? 0 : i.days <= 60 ? 1 : i.days <= 90 ? 2 : 3] += i.a; }); const tot = left.reduce((t, i) => t + i.a, 0) - paid;
       if (tot) out.push({ id, name: S.ledgers[id].name, msme: S.ledgers[id].msme, bills: left, b, tot, adv: paid });

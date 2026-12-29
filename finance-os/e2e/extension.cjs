@@ -3,7 +3,7 @@
 // and this copy of the manifest is given access to the stand-in portal (a real click grants that for one page).
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), assert = require('assert'), { chromium } = require('playwright')
 const root = path.resolve(__dirname, '..'), out = process.argv[2] || os.tmpdir(), home = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-ext-')), py = process.env.APEX_PYTHON || 'python3', wait = ms => new Promise(r => setTimeout(r, ms))
-const until = async (f, what, ms = 9000) => { const t = Date.now(); for (;;) { const r = await f().catch(() => 0); if (r) return r; if (Date.now() - t > ms) throw new Error('timed out: ' + what); await wait(80) } }
+const until = async (f, what, ms = process.platform === 'win32' ? 25000 : 9000) => { const t = Date.now(); for (;;) { const r = await f().catch(() => 0); if (r) return r; if (Date.now() - t > ms) throw new Error('timed out: ' + what); await wait(80) } }
 const twoB = JSON.stringify({ data: { rtnprd: '122026', docdata: { b2b: [] } } })
 const site = http.createServer((q, r) => { if (q.url === '/2b') { r.setHeader('Content-Disposition', 'attachment; filename="returns_122026_GSTR2B.json"'); r.end(twoB) } else { r.setHeader('content-type', 'text/html'); r.end('<title>Ledger</title><h2>Electronic credit ledger</h2><input type=password value=TOPSECRET><table><tr><th>Date</th><th>IGST</th></tr><tr><td>01/12/2026</td><td>1,200.00</td></tr><tr><td><input value=TOPSECRET></td><td>5</td></tr><tr style="display:none"><td>hidden</td><td>9</td></tr></table>') } })
 ;(async () => {
@@ -23,7 +23,7 @@ const site = http.createServer((q, r) => { if (q.url === '/2b') { r.setHeader('C
     const id = /EXT_ID = "(\w+)"/.exec(fs.readFileSync(path.join(root, 'backend/apex/connect.py'), 'utf8'))[1]
     await until(async () => (await cdp('Target.getTargets')).targetInfos.some(t => t.url === `chrome-extension://${id}/worker.js`), 'the extension to load with the ID the helper expects')
     // download from the portal while APEX is locked
-    const portal = await page('http://return.gst.gov.in/ledger'); await until(() => portal.ev('document.querySelectorAll("table").length'), 'portal page')
+    const portal = await page('http://return.gst.gov.in/ledger'); await until(() => portal.ev('document.querySelectorAll("table").length'), 'portal page').catch(async e => { throw new Error(`${e.message}; it shows ${await portal.ev('location.href + " " + document.body.innerText.slice(0, 300)')}`) })
     await portal.ev('location.href = "/2b"')
     const pop0 = await page(`chrome-extension://${id}/popup.html`); const log = () => pop0.ev('chrome.storage.local.get("log").then(x => x.log || [])')
     await until(async () => (await log())[0]?.st === 'found', 'the download to be noticed'); assert.equal((await log())[0].portal, 'GST portal')
@@ -51,5 +51,5 @@ print(files.load(sys.argv[1], dek, p, i).decode())`, path.join(home, 'PROJECT_AP
     // switched off in APEX
     await api('/api/config', { extension: false }); await pop.ev('location.reload()'); await until(async () => /switched this extension off/.test(await text()), 'off switch')
     console.log('Extension test passed'); code = 0
-  } catch (e) { console.log('PROBLEM', e.message) } finally { kids.reverse().forEach(k => k.kill('SIGKILL')); site.close(); await wait(300); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); process.exit(code) }
+  } catch (e) { console.log('PROBLEM', e.message) } finally { kids.reverse().forEach(k => k.kill('SIGKILL')); site.close(); await wait(300); fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); process.exit(code) }
 })()

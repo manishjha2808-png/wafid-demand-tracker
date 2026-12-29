@@ -362,7 +362,7 @@ class Apex:
         c, args, note = self.config(), {"text": text, "doc": h, "ocrConf": conf, "fix": fix, "ledgers": ledgers, "party": party}, ""
         if c["useModel"] and not fix:
             try:
-                args["second"] = ai.read_bill(c["model"], text, self.engine.call("askPrompt"))
+                args["second"] = ai.read_bill(c["model"], text)
                 note = "Checked by a second reading with your local model."
             except ai.NoModel as e:
                 note = str(e) + " The rule reader was used alone."

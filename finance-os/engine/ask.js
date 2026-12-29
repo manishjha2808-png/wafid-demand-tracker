@@ -40,13 +40,21 @@
     const rows = [...m.values()].sort((a, b) => o.by === 'month' ? (a.k < b.k ? -1 : 1) : Math.abs(b.a) - Math.abs(a.a)), tot = f.reduce((t, r) => t + r.a, 0);
     return T(`${SRC[o.source]} by ${BY[o.by].toLowerCase()}, ${C.nice(o.from)} to ${C.nice(o.to)}`, cols.length ? [BY[o.by], ...cols.map(c => lab(o.across, c)), 'Total'] : [BY[o.by], ...(gst ? ['Value before tax', 'GST'] : ['Amount']), 'Share', 'Entries'], rows.map(x => cols.length ? [lab(o.by, x.k), ...cols.map(c => r2(x.c[c] || 0)), r2(x.a)] : [lab(o.by, x.k), r2(x.a), ...(gst ? [r2(x.tax)] : []), tot ? r2(x.a / tot * 100) + '%' : '', x.n.size]), `${f.length} lines from ${new Set(f.map(r => r.vid)).size} posted entries. Total ₹${r2(tot).toLocaleString('en-IN')}.${gst ? ' Credit notes are subtracted.' : ''}`, { vids: rows.map(x => [...x.n].slice(0, 200)), spec: o });
   };
+  // Common Hinglish questions, answered by rule. English words are added for the matching below; nothing typed is changed.
+  const money = /\b(kis|kisse|kisko|kinse|kinko|kitna|kitne|kitni|paisa|paise|rakam|udhaa?r|baa?ki|kaun)\b/, HIN = [
+    [s => money.test(s) && /\b(lena|lene|leni|milna|milne|aana|aane|vasool\w*|wasool\w*)\b/.test(s) && !/\b(gst|tax|tds|itc)\b/.test(s), 'receivable'],
+    [s => money.test(s) && /\b(dena|dene|deni|chuka\w*|bhugta\w*)\b/.test(s) && !/\b(gst|tax|tds|itc)\b/.test(s), 'payable'],
+    [/\b(munafa|munaafa|nafa|fayda|faayda|kamai|nuksaa?n|ghata|ghaata)\b/, 'profit'], [/\b(bikri|becha|beche|biki)\b/, 'sales'], [/\b(kharida?|kharidi|khareeda?|khareedi)\b/, 'purchase'], [/\b(kharch\w*)\b/, 'expense'],
+    [/\b(aakhri|akhri|last) (tarikh|taarikh|taareekh|date)\b|\bkab tak\b/, 'due date'], [/\b(do baar|dobara|dohra)\b/, 'duplicate'], [/\b(galti|galtiyan|gadbad|gadbadi)\b/, 'finding'], [/\bbina (bill|document|kagaz|kaagaz)\b/, 'without bill'],
+    [/\b(pichhle|pichle) (mahine|maheene)\b/, 'last month'], [/\bis (mahine|maheene)\b/, 'this month'], [/\b(pichhle|pichle) saal\b/, 'last year'], [/\b(mahine|maheene) (ke hisaab|wise|war)/, 'by month']];
+  const plain = q => { const s = String(q || '').toLowerCase().replace(/\bjaa?nkaa?ri\b/g, ''); return s + HIN.filter(([t]) => typeof t === 'function' ? t(s) : t.test(s)).map(x => ' ' + x[1]).join(''); };
   const ask = (S, q, at) => {
-    const s = String(q || '').toLowerCase(), r = { ...period(s, at), q: s }, led = Object.keys(S.ledgers).filter(k => C.norm(S.ledgers[k].name).length > 4 && C.norm(s).includes(C.norm(S.ledgers[k].name))).sort((a, b) => S.ledgers[b].name.length - S.ledgers[a].name.length)[0];
+    const s = plain(q), r = { ...period(s, at), q: s }, led = Object.keys(S.ledgers).filter(k => C.norm(S.ledgers[k].name).length > 4 && C.norm(s).includes(C.norm(S.ledgers[k].name))).sort((a, b) => S.ledgers[b].name.length - S.ledgers[a].name.length)[0];
     if (led) { const l = B.ledger(S, led, r.from, r.to); return { ok: true, used: 'Ledger account', period: r.name, ...T(`${S.ledgers[led].name}, ${r.name}`, ['Date', 'Entry', 'Against', 'Debit', 'Credit', 'Balance'], [['', '', 'Opening balance', null, null, M(l.open)], ...l.rows.map(x => [x.v.date, x.v.no, x.against, x.a > 0 ? M(x.a) : null, x.a < 0 ? M(-x.a) : null, M(x.bal)])], 'Every posted entry on this ledger in the period.', { vids: [[], ...l.rows.map(x => [x.v.id])] }) }; }
     const hit = REP.find(([, w]) => w.every(x => x.test(s))); if (!hit) return { ok: false, menu: REP.map(x => x[0]), text: 'I could not tell which report answers this. Choose one, or build your own.' };
     return { ok: true, used: hit[0], period: r.name, ...hit[2](S, r, at) };
   };
   // Run a named report for a period; used when a local model picks the report instead of the word rules.
-  const run = (S, name, words, at) => { const h = REP.find(x => x[0] === name); if (!h) return { ok: false, menu: REP.map(x => x[0]), text: 'That report does not exist.' }; const r = { ...period(words, at), q: String(words).toLowerCase() }; return { ok: true, used: name, period: r.name, ...h[2](S, r, at) }; };
+  const run = (S, name, words, at) => { const h = REP.find(x => x[0] === name); if (!h) return { ok: false, menu: REP.map(x => x[0]), text: 'That report does not exist.' }; const r = { ...period(plain(words), at), q: plain(words) }; return { ok: true, used: name, period: r.name, ...h[2](S, r, at) }; };
   G.Ask = { ask, run, build, period, NAMES: REP.map(x => x[0]), SRC, BY };
 })(globalThis);

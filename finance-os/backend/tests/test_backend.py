@@ -226,7 +226,7 @@ def test_online_check_is_opt_in_logged_and_limited(demo, monkeypatch):
 
 # ---------- local models ----------
 class Fake(BaseHTTPRequestHandler):
-    seen, answer = [], {}
+    seen, answer, reason = [], {}, "stop"
 
     def _go(self, d):
         b = json.dumps(d).encode()
@@ -240,7 +240,7 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_POST(self):
         Fake.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        self._go({"message": {"content": json.dumps(Fake.answer)}})
+        self._go({"message": {"content": json.dumps(Fake.answer)}, "done_reason": Fake.reason})
 
     def log_message(self, *a):
         pass
@@ -252,12 +252,16 @@ def test_model_is_a_second_reader_never_a_calculator(demo, gst, monkeypatch):
     monkeypatch.setattr(ai, "HOST", s.server_address)
     demo.post("/api/config", {"useModel": True, "model": "test:1b"})
     sup = gst("27", "AAACS9981S")
-    Fake.answer = {"docType": "Invoice", "supplier": "Steel Yard", "gstin": sup, "docNo": "SY/509", "docDate": "2026-12-15", "items": [], "total": 99999}
+    Fake.answer = {"sellerName": "Steel Yard", "sellerGstin": sup, "invoiceNumber": "SY/509", "invoiceDate": "2026-12-15", "grandTotal": 99999}
     r = demo.upload(f"/api/c/{demo.cid}/bill", "b.pdf", pdf(bill_text(gst("27", "AAACD0000D"), sup, "SY/509")))
     k = next(c for c in r["checks"] if c["name"] == "Second reading agrees")
     assert k["st"] == "fail" and "99999" in k["note"] and r["voucher"]["gst"]["value"] == 1180000, "the model's figure is only a warning"
+    Fake.reason = "length"
+    r = demo.upload(f"/api/c/{demo.cid}/bill", "c.pdf", pdf(bill_text(gst("27", "AAACD0000D"), sup, "SY/510")))
+    assert "did not finish" in r["model"] and r["voucher"]["gst"]["value"] == 1180000, "a model that rambles is ignored"
+    Fake.reason = "stop"
     Fake.answer = {"report": "Payables"}
-    q = demo.post(f"/api/c/{demo.cid}/ask", {"q": "kis kis ko paisa dena hai"})
+    q = demo.post(f"/api/c/{demo.cid}/ask", {"q": "jinka hisaab chukta nahi hua unki soochi"})
     assert q["ok"] and q["used"] == "Payables" and q["rows"] and "books" in q["model"]
     s.shutdown()
     monkeypatch.setattr(ai, "HOST", ("127.0.0.1", 9))
@@ -348,7 +352,13 @@ def test_connector_end_to_end(demo, tmp_path):
         assert talk({"type": "table", "name": "Ledger", "rows": [["Date", "Amount"], ["1", "=2"]], "host": "x"})["ok"]
         for bad in ({"type": "file", "path": "/etc/passwd"}, {"type": "file", "path": "x.pdf"}, {"type": "password"}, []):
             assert not talk(bad)["ok"], bad
-        man = tmp_path / ".config/google-chrome/NativeMessagingHosts" / (connect.NAME + ".json")
+        if os.name == "nt":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Google\\Chrome\\NativeMessagingHosts\\" + connect.NAME) as h:
+                man = Path(winreg.QueryValueEx(h, "")[0])
+            assert man.is_relative_to(root)
+        else:
+            man = tmp_path / ".config/google-chrome/NativeMessagingHosts" / (connect.NAME + ".json")
         assert json.loads(man.read_text())["allowed_origins"] == [f"chrome-extension://{connect.EXT_ID}/"]
         p.stdin.close()
         assert p.wait(15) == 0, "closing the window closes the backend"

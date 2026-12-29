@@ -24,7 +24,7 @@
     'RCM difference': [1, 'high', 'The reverse-charge marking or entry differs.', 'Pay the tax in cash in Table 3.1(d), then claim it as credit.', 'Tax invoice, or self-invoice for an unregistered supplier', 'rcm']
   };
   const twoB = S => B.cached(S, 'twoB', () => {
-    const rec = B.recon(S), last = last2B(S), tol = S.settings.tol, books = rec.filter(r => r.b), out = [];
+    const rec = B.recon(S), last = last2B(S), tol = S.settings.tol, books = rec.filter(r => r.b), byG = {}, out = []; books.forEach(r => { if (r.b.gstin) (byG[r.b.gstin] = byG[r.b.gstin] || []).push(r); });
     for (const r of rec) {
       const { p, b } = r; let st; const cn = (p || b).docType === 'Credit note', dT = p && b ? r2(b.taxable - p.taxable) : 0, dX = p && b ? r2(tx(b) - tx(p)) : 0;
       if (p && b) {
@@ -33,7 +33,7 @@
         else if (Math.abs(dT) > tol) st = cn ? 'Credit note difference' : 'Taxable value difference'; else if (r.st === 'Mismatch') st = cn ? 'Credit note difference' : 'GST amount difference';
         else if (p.avl !== 'Y') st = 'ITC not available'; else if (p.docDate !== b.docDate) st = 'Invoice date mismatch'; else if (tx(b.blocked) > 0) st = 'ITC potentially ineligible'; else if (p.period !== b.per) st = 'Timing difference'; else st = 'Exact match';
       } else if (p) st = p.rev === 'Y' ? 'RCM difference' : cn ? 'Credit note difference' : 'Invoice missing in books';
-      else { const tw = books.find(o => o !== r && o.p && o.b.gstin && o.b.gstin === b.gstin && Math.abs(tx(o.b) - tx(b)) <= tol && Math.abs(C.days(o.b.docDate, b.docDate)) <= 10 && (o.b.n.n === b.n.n || G.GST.near(o.b.n.k, b.n.k))); st = tw ? 'Duplicate invoice' : b.rcm === 'Y' ? 'RCM difference' : last && C.perKey(b.per) > C.perKey(last) ? 'Timing difference' : cn ? 'Credit note difference' : 'Invoice missing in GSTR-2B'; }
+      else { const tw = (byG[b.gstin] || []).find(o => o !== r && o.p && Math.abs(tx(o.b) - tx(b)) <= tol && Math.abs(C.days(o.b.docDate, b.docDate)) <= 10 && (o.b.n.n === b.n.n || G.GST.near(o.b.n.k, b.n.k))); st = tw ? 'Duplicate invoice' : b.rcm === 'Y' ? 'RCM difference' : last && C.perKey(b.per) > C.perKey(last) ? 'Timing difference' : cn ? 'Credit note difference' : 'Invoice missing in GSTR-2B'; }
       const I = INFO[st], per = p && b ? (C.perKey(p.period) > C.perKey(b.per) ? p.period : b.per) : p ? p.period : b.per, first = p && b ? (C.perKey(p.period) < C.perKey(b.per) ? p.period : b.per) : per, d = (b || p).docDate;
       const impact = !p ? tx(b) : !b ? tx(p) : ['ITC not available', 'ITC potentially ineligible', 'RCM difference'].includes(st) ? tx(p) : Math.abs(dX), k = '2B|' + (p ? p.gstin + '|' + p.docNo : b.gstin + '|' + b.docNo) + '|' + d, note = (S.issues[k] || []).slice(-1)[0];
       out.push({ key: k, st, sort: I[0], sev: I[1], p, b, per, first, party: (b || p).party || (p || b).party, gstin: (p || b).gstin, docNo: b ? b.docNo : p.docNo, docDate: d, dT, dX, impact, detail: p && b ? C.cap(r.note) : I[2], cause: I[2], action: I[3], docs: I[4], prov: L.cite(I[5], d), vids: b ? [...new Set(b.lines.map(l => l._v))] : [], late: st === 'Timing difference' && p && b, waiting: st === 'Timing difference' && !p, note, open: !['Exact match', 'Timing difference', 'ITC potentially ineligible'].includes(st) && !(note && ['explained', 'fixed'].includes(note.status)) });

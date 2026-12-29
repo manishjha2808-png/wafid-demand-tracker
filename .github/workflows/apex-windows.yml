@@ -94,15 +94,18 @@ jobs:
           "APEX_EXE=$d\backend\apex-backend.exe" | Out-File $env:GITHUB_ENV -Append
           (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version
       - name: The installed program
+        timeout-minutes: 8
         run: node e2e/installed.cjs "$APEX_APP" shots
       - name: Backend tests
         if: always()
         run: cd backend && python -m pytest tests -q -n 3 --timeout 90
+        env: { APEX_TESSERACT: "C:/Users/runneradmin/AppData/Local/APEX/backend/_internal/tesseract/tesseract.exe" }
       - name: Interface tests on the installed backend
         if: always()
         run: sh e2e/all.sh "$PWD/shots"
       - name: Extension in a browser
         if: always()
+        timeout-minutes: 4
         run: node e2e/extension.cjs shots
       - name: Uninstall keeps the data folder
         if: always()
